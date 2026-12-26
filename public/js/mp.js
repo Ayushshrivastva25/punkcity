@@ -1,65 +1,65 @@
 // ═══════════════════════════════════════════════
-// MULTIPLAYER — lobby, remote cars, and three room modes
-//   story : first to finish all 10 missions
-//   race  : same lap for everyone, server-validated checkpoints, podium
-//   chase : one robber vs police players
+// MULTIPLAYER — lobby, remote cars, round clock and results for ROLE HEIST (2 to 5 players).
+// The role tasks themselves live in heist_client.js; the rules are checked on the server (heist.js).
 // ═══════════════════════════════════════════════
-var mp = { socket: null, active: false, mode: 'story', pickMode: 'story', code: null, myId: null, players: {}, remotes: {},
-           hidden: false, lbT: 0, role: null, start: null, info: null, c: 0, pending: false, pendT: 0, raceRows: null, chase: null, lastCp: null, raceT0: 0, ended: false };
-var MODE_INFO = {
-  story: { name: 'STORY RACE', css: '#0ffcd4', desc: 'First to finish all 10 missions' },
-  race:  { name: 'STREET RACE', css: '#00ff88', desc: 'Race 2 laps — first across the line wins' },
-  chase: { name: 'COPS VS ROBBER', css: '#ff4466', desc: 'One robber runs, the rest drive police' }
+var mp = { socket: null, active: false, mode: 'heist', code: null, myId: null, players: {}, remotes: {}, hidden: false, role: null, start: null, info: null, ended: false, lbT: 0, host: false };
+var ROLE_INFO = {
+  thief:    { name: 'THIEF',    css: '#ff4466', car: 3, desc: 'Rob banks and shops in all five cities until you hold $12,000. Police hunt you.' },
+  police:   { name: 'POLICE',   css: '#4d88ff', car: 0, desc: 'Find the hidden thief and stay within 32 m of him for 8 seconds in total.' },
+  merchant: { name: 'MERCHANT', css: '#ffcc00', car: 4, desc: 'Pick up parcels and deliver them across the cities. Earn $9,000.' },
+  queen:    { name: 'QUEEN',    css: '#ff44cc', car: 5, desc: 'Find all 12 hidden gems spread across the five cities.' },
+  man:      { name: 'THE MAN',  css: '#00ffcc', car: 1, desc: 'Bounty hunter. Take down 5 marked convoys, one after another.' }
 };
 
 function mpSetInside(b) { mp.hidden = !!b; }
 function setupMpHud() { show('mp-hud', mp.active, 'block'); }
 function mpErr(m) { var e = $('mp-error'); if (e) e.textContent = m || ''; }
 
-// ───────── socket wiring (each handler is a plain function so it can be tested) ─────────
+// ───────── socket wiring ─────────
 function mpConnect() {
   if (mp.socket) return true;
   if (typeof io === 'undefined') { mpErr('Multiplayer server not reachable'); return false; }
   var s = mp.socket = io();
   s.on('connect', function () { mp.myId = s.id; });
-  s.on('roomCreated', function (code, ci, mode) { mp.code = code; mp.mode = mode || 'story'; mpShowWaiting(); });
-  s.on('joinOK', function (code, ci, players, mode) { mp.code = code; mp.players = players; mp.mode = mode || 'story'; mpShowWaiting(); mpRenderPlayers(); });
+  s.on('roomCreated', function (code) { mp.code = code; mp.host = true; mpShowWaiting(); });
+  s.on('joinOK', function (code, ci, players) { mp.code = code; mp.players = players; mp.host = false; mpShowWaiting(); mpRenderPlayers(); });
   s.on('joinFail', mpErr); s.on('startFail', mpErr);
   s.on('roomUpdate', function (players) { mp.players = players; mpRenderPlayers(); });
   s.on('roomClosed', function () { location.reload(); });
   s.on('gameStart', mpOnGameStart);
   s.on('playerMoved', mpRemoteUpdate);
   s.on('playerLeft', function (id) { mpRemoteRemove(id); delete mp.players[id]; });
-  s.on('gameWin', mpOnStoryWin);
   s.on('countdown', mpOnCountdown);
-  s.on('cpOK', mpOnCpOK); s.on('cpNo', function () { mp.pending = false; });
-  s.on('raceState', function (rows) { mp.raceRows = rows; });
-  s.on('raceFinish', mpOnRaceFinish); s.on('raceEnd', mpOnRaceEnd);
-  s.on('chaseState', function (c) { mp.chase = c; });
-  s.on('chaseEnd', mpOnChaseEnd);
+  s.on('hView', function (v) { if (typeof heistOnView === 'function') heistOnView(v); });
+  s.on('hRes', function (r) { if (typeof heistOnRes === 'function') heistOnRes(r); });
+  s.on('hEvent', function (e) { toast(e.txt, 3200, e.color || '#fff'); playTone(520, 0.12, 'square', 0.05); });
+  s.on('hFx', function (e) { if (typeof heistOnFx === 'function') heistOnFx(e); });
+  s.on('hEnd', mpOnEnd);
   return true;
 }
 function mpShowWaiting() {
-  ['title-btns', 'mp-join-row', 'car-chips', 'mode-chips', 'mp-name', 'title-help'].forEach(function (id) { $(id).style.display = 'none'; });
+  ['title-btns', 'mp-lobby', 'mp-join-row', 'menu-sum', 'title-help', 'auth-box'].forEach(function (id) { var e = $(id); if (e) e.style.display = 'none'; });
   $('mp-waiting').style.display = 'flex'; $('mp-room-code').textContent = mp.code; mpErr('');
-  var mi = MODE_INFO[mp.mode] || MODE_INFO.story; var t = $('mp-mode-tag'); t.textContent = mi.name + ' — ' + mi.desc; t.style.color = mi.css;
+  var t = $('mp-mode-tag'); t.style.color = '#ffcc00';
+  t.innerHTML = 'ROLE HEIST · 15 MIN ROUND<br><small style="opacity:.7;letter-spacing:.12em">2 players: Thief + Police · 3: + Merchant · 4: + Queen · 5: + The Man</small>';
 }
 function mpRenderPlayers() {
-  var h = '';
-  Object.keys(mp.players).forEach(function (id) { var p = mp.players[id]; h += '<div class="mp-player-row"><div class="mp-player-dot" style="background:' + p.color + '"></div><span>' + p.name + (id === mp.myId ? ' (YOU)' : '') + '</span></div>'; });
+  var h = '', n = Object.keys(mp.players).length;
+  Object.keys(mp.players).forEach(function (id) { var p = mp.players[id]; h += '<div class="mp-player-row"><div class="mp-player-dot" style="background:' + p.color + '"></div><span>' + Core.escapeHtml(p.name) + (id === mp.myId ? ' (YOU)' : '') + '</span></div>'; });
+  h += '<div style="opacity:.6;margin-top:.4em;letter-spacing:.12em">' + n + ' / 5 PLAYERS' + (n < 2 ? ' — NEED AT LEAST 2' : '') + '</div>';
   $('mp-players-list').innerHTML = h;
 }
 
 function mpOnGameStart(players, info) {
-  info = info || { mode: 'story' };
-  mp.players = players; mp.info = info; mp.mode = info.mode || 'story'; mp.active = true; mp.ended = false;
+  mp.players = players; mp.info = info; mp.active = true; mp.ended = false;
   mp.role = players[mp.myId] ? players[mp.myId].role : null;
   mp.start = (info.starts && info.starts[mp.myId]) || null;
-  mp.c = 0; mp.pending = false; mp.raceRows = null; mp.chase = null; mp.lastCp = null;
-  G.gm = mp.mode;
-  document.body.classList.remove('gm-story', 'gm-race', 'gm-chase'); document.body.classList.add('gm-' + mp.mode);
+  G.gm = 'heist'; G.selCar = (ROLE_INFO[mp.role] || ROLE_INFO.man).car; G.ammo = 30; G.owned = [G.selCar];
+  document.body.classList.remove('gm-story', 'gm-heist'); document.body.classList.add('gm-heist');
   startGame();
-  if (mp.mode !== 'story') { G.freeze = true; mpBigText('GET READY', 2800); }
+  G.money = 600; G.story = { shards: 0, seen: {}, style: 'steady', trust: 0, events: {} }; G.surge = 1;
+  if (typeof heistStart === 'function') heistStart(info);
+  G.freeze = true; mpBigText('YOU ARE THE ' + (ROLE_INFO[mp.role] || { name: '?' }).name, 2800);
   mpStartLoops();
 }
 function mpBigText(txt, ms) {
@@ -68,7 +68,7 @@ function mpBigText(txt, ms) {
 }
 function mpOnCountdown(n) {
   if (n > 0) { mpBigText(String(n), 0); playTone(440, 0.12, 'square', 0.05); }
-  else { G.freeze = false; mp.raceT0 = performance.now(); mpBigText('GO!', 900); playTone(880, 0.3, 'square', 0.06); }
+  else { G.freeze = false; mp.t0 = performance.now(); mpBigText('GO!', 900); playTone(880, 0.3, 'square', 0.06); }
 }
 function mpStartLoops() {
   if (mp._loop) return;
@@ -79,97 +79,46 @@ function mpStartLoops() {
   }, 100);
 }
 
-// ───────── per-frame mode logic (called from the main loop in car mode) ─────────
-function mpModeUpdate(dt) {
-  if (!mp.active || mp.mode !== 'race' || G.freeze || mp.ended || !mp.info) return;
-  var cps = mp.info.cps, idx = (mp.c + 1) % cps.length, cp = cps[idx];
-  if (mp.pending) { mp.pendT -= dt; if (mp.pendT <= 0) mp.pending = false; return; }
-  if (Math.hypot(G.car.x - cp.x, G.car.z - cp.z) < 18) { mp.pending = true; mp.pendT = 1.2; mp.socket && mp.socket.emit('cpHit', { idx: idx }); }
-}
-function mpOnCpOK(c) {
-  mp.c = c; mp.pending = false; playCoin();
-  var cps = mp.info.cps, total = mp.info.laps * cps.length;
-  mp.lastCp = cps[c % cps.length];
-  if (c < total) toast(c % cps.length === 0 ? 'LAP ' + (Math.floor(c / cps.length) + 1) + '/' + mp.info.laps : 'CHECKPOINT', 900, '#00ff88');
-}
-function mpOnRaceFinish(id, name, ms) {
-  if (id === mp.myId) { toast('YOU FINISHED!  ' + (ms / 1000).toFixed(1) + 's', 3500, '#ffcc00'); }
-  else toast(name + ' FINISHED  ' + (ms / 1000).toFixed(1) + 's', 2500, '#ffffff');
-}
+// per-frame (car mode): role task logic
+function mpModeUpdate(dt) { if (mp.active && !mp.ended && typeof heistUpdate === 'function') heistUpdate(dt); }
+
 function mpEndScreen(title, sub, listHtml) {
   mp.ended = true; G.running = false; G.over = true; stopSiren(); updateEngineSound(0, 0, false);
   $('countdown').style.display = 'none';
   $('mp-win-name').textContent = title; $('mp-win-sub').textContent = sub || ''; $('mp-win-list').innerHTML = listHtml || '';
   $('mp-winner').classList.add('show');
 }
-function fmtTime(ms) { var s = ms / 1000, m = Math.floor(s / 60); return m + ':' + (s - m * 60 < 10 ? '0' : '') + (s - m * 60).toFixed(1); }
-function mpOnRaceEnd(rows) {
-  var medals = ['🥇', '🥈', '🥉'], h = '', me = null;
-  rows.forEach(function (r, i) { if (r.id === mp.myId) me = r; h += '<div>' + (medals[i] || (i + 1) + '.') + ' ' + r.name + ' — ' + (r.finishedAt !== null ? fmtTime(r.finishedAt) : 'DNF') + '</div>'; });
-  var won = rows.length && rows[0].id === mp.myId;
-  mpEndScreen(won ? 'YOU WIN!' : (me ? 'POSITION ' + me.pos : 'RACE OVER'), 'STREET RACE RESULTS', h);
-}
-function mpOnChaseEnd(res) {
-  var iAmRobber = mp.role === 'robber', won = (res.winner === 'robber') === iAmRobber;
-  mpEndScreen(won ? 'YOU WIN!' : 'YOU LOSE', res.reason, '<div>' + (res.winner === 'robber' ? 'ROBBER WINS' : 'POLICE WIN') + '</div>');
-}
-function mpOnStoryWin(id, name) {
-  if (id === mp.myId) { triggerWin(); return; }
-  mpEndScreen(name + ' WINS!', 'THEY FINISHED ALL 10 MISSIONS FIRST', '');
-}
-function mpMissionDone(id, n) {
-  if (!mp.active || !mp.socket || mp.mode !== 'story') return;
-  var done = {}; for (var i = 0; i < n; i++) done[MAIN[i].id] = true;
-  mp.socket.emit('missionDone', { key: id, missions: done, score: G.score, money: Math.floor(G.money) });
+function mpOnEnd(r) {
+  var medals = ['🥇', '🥈', '🥉'], me = r.winner === mp.myId;
+  var h = (r.board || []).map(function (b, i) { var ri = ROLE_INFO[b.role] || {}; return '<div style="color:' + (b.id === r.winner ? '#ffcc00' : '#fff') + '">' + (medals[i] || (i + 1) + '.') + ' ' + Core.escapeHtml(b.name) + ' — <span style="color:' + (ri.css || '#fff') + '">' + (ri.name || b.role) + '</span> ' + b.pct + '%' + (b.money ? ' · $' + b.money : '') + '</div>'; }).join('');
+  if (!r.winner) mpEndScreen('TIME IS UP', 'NOBODY FINISHED THEIR TASK. FINAL STANDINGS:', h);
+  else mpEndScreen(me ? 'YOU WIN!' : (r.winnerName || 'SOMEONE') + ' WINS!', (r.reason || '') + (me ? '' : ' — YOU DID NOT FINISH FIRST'), h);
 }
 
-// car wrecked in a non-story mode (story uses gameOver)
-function mpWrecked() {
-  if (mp.mode === 'chase' && mp.role === 'robber') { mp.socket && mp.socket.emit('robberWrecked'); G.car.health = 1; G.car.vx = G.car.vz = 0; toast('WRECKED!', 2000, '#ff4433'); return; }
-  mpRespawn(); toast('WRECKED — back on track', 1800, '#ff4433');
-}
+// car wrecked in the heist: lose a few seconds, get put back on the nearest road
+function mpWrecked() { mpRespawn(); toast('WRECKED — BACK ON THE ROAD', 1800, '#ff4433'); }
 function mpRespawn() {
-  var c = G.car;
-  if (mp.mode === 'race' && mp.info) {
-    var cps = mp.info.cps, p = mp.lastCp || cps[0], n = cps[(mp.c + 1) % cps.length];
-    c.x = p.x; c.z = p.z; c.a = Math.atan2(n.x - p.x, n.z - p.z);
-  } else if (mp.start) { c.x = mp.start.x; c.z = mp.start.z; c.a = mp.start.a; }
-  c.vx = c.vz = c.w = 0; c.health = 100; G.grace = 2; setCarCameraSnap();
+  var c = G.car, p = OW.nearestRoadPoint(c.x, c.z);
+  if (p) { c.x = p.x; c.z = p.z; c.a = p.a || c.a; } else if (mp.start) { c.x = mp.start.x; c.z = mp.start.z; c.a = mp.start.a; }
+  c.vx = c.vz = c.w = 0; c.health = 100; G.grace = 3; setCarCameraSnap();
 }
 
 // ───────── HUD hooks used by missions.js when G.gm != 'story' ─────────
-function mpMyRow() { if (!mp.raceRows) return null; for (var i = 0; i < mp.raceRows.length; i++) if (mp.raceRows[i].id === mp.myId) return mp.raceRows[i]; return null; }
-function mpHudInfo() {
-  if (mp.mode === 'race' && mp.info) {
-    var r = mpMyRow(), n = Object.keys(mp.players).length, cps = mp.info.cps.length;
-    var lap = Math.min(mp.info.laps, Math.floor(mp.c / cps) + 1), el = G.freeze ? 0 : (performance.now() - mp.raceT0);
-    return { title: 'LAP ' + lap + '/' + mp.info.laps + ' · POS ' + (r ? r.pos : '-') + '/' + n, sub: 'Checkpoint ' + (mp.c % cps) + '/' + cps + '  ·  ' + fmtTime(el) };
-  }
-  if (mp.mode === 'chase') {
-    var b = mp.chase ? Math.round(mp.chase.bust / 5 * 100) : 0;
-    if (mp.role === 'robber') return { title: 'ESCAPE THE POLICE!', sub: 'Survive the clock. Bust meter: ' + b + '%' };
-    return { title: 'CATCH THE ROBBER', sub: 'Stay close — hold him for 5s. Bust meter: ' + b + '%' };
-  }
-  return { title: '', sub: '' };
-}
-function mpTarget() {
-  if (mp.mode === 'race' && mp.info && !G.freeze) { var cps = mp.info.cps, i = (mp.c + 1) % cps.length; return { x: cps[i].x, z: cps[i].z, r: 16, label: i === 0 ? 'FINISH LINE' : 'CHECKPOINT ' + i, color: 0x00ff88 }; }
-  if (mp.mode === 'chase' && mp.role === 'cop' && mp.info) { var r = mp.remotes[mp.info.robber]; if (r && !r.hidden) return { x: r.car.x, z: r.car.z, r: 8, label: 'ROBBER', color: 0xff3344 }; }
-  return null;
-}
-function mpTimer() { return (mp.mode === 'chase' && mp.chase && !G.freeze) ? mp.chase.t : null; }
+function mpHudInfo() { return (typeof heistHudInfo === 'function') ? heistHudInfo() : { title: '', sub: '' }; }
+function mpTarget() { return (typeof heistTarget === 'function') ? heistTarget() : null; }
+function mpTimer() { return (typeof heistTimer === 'function') ? heistTimer() : null; }
+function mpMissionDone() {}
 
 // ───────── remote players ─────────
 function mpRemoteUpdate(id, d) {
   if (!G.built || !W.root) return;
   var r = mp.remotes[id];
   if (!r) {
-    var pl = mp.players[id] || { name: d.name || 'PLAYER', color: '#ffffff' };
-    var m = CAR_MODELS[d.model || 0] || CAR_MODELS[0];
-    var mesh = d.role === 'cop' ? buildCarMesh({ police: true, color: 0x15204a, accent: 0x0a0a18, roof: 0x0a0a14 }) : buildCarMesh({ color: m.color, accent: m.accent, roof: m.roof, stripe: m.stripe });
+    var pl = mp.players[id] || { name: d.name || 'PLAYER', color: '#ffffff' }, ri = ROLE_INFO[d.role] || ROLE_INFO.man, m = CAR_MODELS[ri.car] || CAR_MODELS[0];
+    var mesh = d.role === 'police' ? buildCarMesh({ police: true, color: 0x15204a, accent: 0x0a0a18, roof: 0x0a0a14 }) : buildCarMesh({ wedge: m.wedge, glow: m.glow, color: m.color, accent: m.accent, roof: m.roof, stripe: m.stripe });
     W.root.add(mesh);
-    var lb = document.createElement('div'); lb.className = 'other-label'; lb.style.color = pl.color; lb.style.borderColor = pl.color; lb.textContent = pl.name + (d.role === 'cop' ? ' 🚓' : d.role === 'robber' ? ' 💰' : ''); document.body.appendChild(lb);
-    r = mp.remotes[id] = { mesh: mesh, car: Core.makeCar(d.x, d.z, d.angle), label: lb, color: pl.color, hidden: false, tx: d.x, tz: d.z, ta: d.angle, role: d.role };
+    var lb = document.createElement('div'); lb.className = 'other-label'; lb.style.color = ri.css; lb.style.borderColor = ri.css; lb.textContent = pl.name + ' · ' + ri.name; document.body.appendChild(lb);
+    r = mp.remotes[id] = { mesh: mesh, car: Core.makeCar(d.x, d.z, d.angle), label: lb, color: ri.css, hidden: false, tx: d.x, tz: d.z, ta: d.angle, role: d.role };
     r.car.x = d.x; r.car.z = d.z;
   }
   r.tx = d.x; r.tz = d.z; r.ta = d.angle; r.hidden = !!d.hidden; r.car.vx = d.vx || 0; r.car.vz = d.vz || 0;
@@ -187,7 +136,7 @@ function mpUpdateRemotes(dt) {
     c.vf = c.vx * Math.sin(c.a) + c.vz * Math.cos(c.a); c.vl = 0;
     r.mesh.visible = !r.hidden;
     syncCarMesh(r.mesh, c, dt, W.dayF === undefined ? 0 : 1 - W.dayF);
-    if (r.role === 'cop' && r.mesh.userData.sirenL) { var on = Math.floor(t * 6) % 2 === 0; r.mesh.userData.sirenL.material.color.setHex(on ? 0xff1100 : 0x330000); r.mesh.userData.sirenR.material.color.setHex(on ? 0x000833 : 0x1122ff); }
+    if (r.role === 'police' && r.mesh.userData.sirenL) { var on = Math.floor(t * 6) % 2 === 0; r.mesh.userData.sirenL.material.color.setHex(on ? 0xff1100 : 0x330000); r.mesh.userData.sirenR.material.color.setHex(on ? 0x0022ff : 0x000033); }
     var ok = show && !r.hidden;
     if (ok) { v.set(c.x, 3.6, c.z).project(W.camera); ok = v.z < 1; }
     r.label.style.display = ok ? 'block' : 'none';
@@ -206,37 +155,22 @@ function mpCollide(dt) {
   }
 }
 function mpDrawMarkers(ctx, P, r) {
-  for (var id in mp.remotes) { var q = mp.remotes[id]; if (q.hidden) continue; var p = P(q.car.x, q.car.z); ctx.fillStyle = q.role === 'cop' ? '#3355ff' : q.color; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); }
+  for (var id in mp.remotes) { var q = mp.remotes[id]; if (q.hidden) continue; var p = P(q.car.x, q.car.z); ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); }
 }
 function mpUpdateHud() {
   if (!mp.active) return;
   var now = performance.now(); if (now - mp.lbT < 400) return; mp.lbT = now;
-  var h = '', ids = Object.keys(mp.players);
-  if (mp.mode === 'race' && mp.raceRows) {
-    $('mp-hud').firstElementChild.textContent = 'RACE · POSITIONS';
-    h = mp.raceRows.map(function (r) { var p = mp.players[r.id] || { color: '#fff' }; return '<div class="mh-row"><div class="mh-dot" style="background:' + p.color + '"></div><span class="mh-name">' + r.pos + '. ' + r.name + (r.id === mp.myId ? ' ★' : '') + '</span><span class="mh-tasks">' + (r.finishedAt !== null ? 'DONE' : 'L' + r.lap) + '</span></div>'; }).join('');
-  } else if (mp.mode === 'chase') {
-    $('mp-hud').firstElementChild.textContent = 'COPS VS ROBBER';
-    h = ids.map(function (id) { var p = mp.players[id]; return '<div class="mh-row"><div class="mh-dot" style="background:' + p.color + '"></div><span class="mh-name">' + p.name + (id === mp.myId ? ' ★' : '') + '</span><span class="mh-tasks">' + (p.role === 'robber' ? '💰 ROBBER' : '🚓 COP') + '</span></div>'; }).join('');
-  } else {
-    $('mp-hud').firstElementChild.textContent = 'RACE · ALL MISSIONS';
-    var rows = ids.map(function (id) { var p = mp.players[id]; var n = Object.keys(p.missions || {}).filter(function (k) { return p.missions[k]; }).length; if (id === mp.myId) n = G.m ? G.m.cur : n; return { p: p, n: n, me: id === mp.myId }; });
-    rows.sort(function (a, b) { return b.n - a.n; });
-    h = rows.map(function (r) { return '<div class="mh-row"><div class="mh-dot" style="background:' + r.p.color + '"></div><span class="mh-name">' + r.p.name + (r.me ? ' ★' : '') + '</span><span class="mh-tasks">' + r.n + '/10</span></div>'; }).join('');
-  }
+  var v = (typeof HZ !== 'undefined') ? HZ.view : null, h = '';
+  $('mp-hud').firstElementChild.textContent = 'ROLE HEIST · STANDINGS';
+  if (v && v.board) h = v.board.map(function (b) { var ri = ROLE_INFO[b.role] || {}; return '<div class="mh-row"><div class="mh-dot" style="background:' + b.color + '"></div><span class="mh-name">' + Core.escapeHtml(b.name) + (b.id === mp.myId ? ' ★' : '') + '</span><span style="color:' + ri.css + '">' + (ri.name || '') + '</span><b>' + b.pct + '%</b></div>'; }).join('');
   $('mp-lb-rows').innerHTML = h;
 }
 
 window.addEventListener('load', function () {
-  var box = $('mode-chips');
-  Object.keys(MODE_INFO).forEach(function (k, i) {
-    var m = MODE_INFO[k], d = document.createElement('div'); d.className = 'chip' + (i === 0 ? ' active' : ''); d.textContent = m.name; d.style.color = m.css; d.style.borderColor = m.css; d.title = m.desc;
-    d.addEventListener('click', function () { mp.pickMode = k; Array.prototype.forEach.call(box.children, function (c) { c.classList.toggle('active', c === d); }); mpErr(m.desc + ' (applies to rooms you create)'); });
-    box.appendChild(d);
-  });
-  $('btn-create-room').addEventListener('click', function () { var n = ($('mp-name').value || 'PLAYER').toUpperCase(); G.name = n; if (mpConnect()) mp.socket.emit('createRoom', { name: n, carModel: G.selCar, mode: mp.pickMode }); });
+  if (!$('btn-create-room')) return;
+  $('btn-create-room').addEventListener('click', function () { var n = ($('mp-name').value || 'PLAYER').toUpperCase(); G.name = n; if (mpConnect()) mp.socket.emit('createRoom', { name: n }); });
   $('btn-show-join').addEventListener('click', function () { $('mp-join-row').style.display = 'flex'; });
-  $('btn-join-room').addEventListener('click', function () { var n = ($('mp-name').value || 'PLAYER').toUpperCase(), c = ($('mp-code-input').value || '').toUpperCase().trim(); if (!c) { mpErr('Enter a room code'); return; } G.name = n; if (mpConnect()) mp.socket.emit('joinRoom', { name: n, code: c, carModel: G.selCar }); });
+  $('btn-join-room').addEventListener('click', function () { var n = ($('mp-name').value || 'PLAYER').toUpperCase(), c = ($('mp-code-input').value || '').toUpperCase().trim(); if (!c) { mpErr('Enter a room code'); return; } G.name = n; if (mpConnect()) mp.socket.emit('joinRoom', { name: n, code: c }); });
   $('btn-mp-start').addEventListener('click', function () { if (mp.socket) mp.socket.emit('startGame', { roomCode: mp.code }); });
   $('btn-mp-leave').addEventListener('click', function () { if (mp.socket) mp.socket.emit('leaveRoom'); location.reload(); });
 });

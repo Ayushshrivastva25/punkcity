@@ -17,6 +17,71 @@ function angDiff(from, to) {                       // shortest signed angle from
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
 }
+// Split a frame into equal sub-steps no longer than maxStep (frame-rate independent game logic).
+// 60 fps -> 1 step, 30 fps -> 2, 20 fps -> 3.  Returns {n, h}.
+Core.substeps = function (dt, maxStep) {
+  maxStep = maxStep || 0.02;
+  var n = Math.max(1, Math.ceil(dt / maxStep - 1e-9));
+  return { n: n, h: dt / n };
+};
+// Escape text before it goes into innerHTML (player names come from other people).
+Core.escapeHtml = function (s) {
+  return String(s == null ? '' : s).replace(/[&<>"'`]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c];
+  });
+};
+// ── CITY DRESSING GENERATORS (pure: unit-tested, consumed by city_detail.js) ───
+// Street half-width: ordinary streets 8, the two central avenues 38.  Block (sidewalk) half-size 22.
+Core.BLOCK_HALF = 22;
+Core.roadHalf = function (line) { return line === 0 ? 38 : 8; };
+
+// Trees: only a few, on the curb strip of some blocks (never on the road, never inside a building).
+// One tree per second block, deterministic: the walking paths stay open.
+Core.treeSpots = function (blocks) {
+  var out = [], o = Core.BLOCK_HALF - 0.8;
+  blocks.forEach(function (b) {
+    if (b.special) return;
+    var h = (Math.round(b.x / 60) * 7 + Math.round(b.z / 60) * 13 + 100) % 4;       // 0..3
+    if (h > 1) return;                                                           // half of the blocks get none
+    var k = h === 0 ? -14 : 14, side = (Math.round(b.x / 60) + Math.round(b.z / 60)) & 3;
+    out.push(side === 0 ? { x: b.x + o, z: b.z + k } : side === 1 ? { x: b.x - o, z: b.z + k } : side === 2 ? { x: b.x + k, z: b.z + o } : { x: b.x + k, z: b.z - o });
+  });
+  return out;
+};
+
+// Zebra stripes at every intersection approach.  axis 0 = stripe runs along z (crosses an x-street), 1 = along x.
+Core.crosswalkStripes = function () {
+  var L = Core.ROAD_LINES, out = [], i, j, s, side;
+  for (i = 0; i < L.length; i++) for (j = 0; j < L.length; j++) {
+    var cx = L[i], cz = L[j], hx = Core.roadHalf(cx), hz = Core.roadHalf(cz);
+    if (Math.abs(cx) > 335 || Math.abs(cz) > 335) continue;
+    if (cx !== 0) for (side = -1; side <= 1; side += 2) for (s = -5.4; s <= 5.4; s += 1.8) out.push({ x: cx + s, z: cz + side * (hz + 2.4), axis: 0 });
+    if (cz !== 0) for (side = -1; side <= 1; side += 2) for (s = -5.4; s <= 5.4; s += 1.8) out.push({ x: cx + side * (hx + 2.4), z: cz + s, axis: 1 });
+  }
+  return out;
+};
+
+// Traffic-light poles at the four corners of each intersection. group 0/1 = the two phases.
+Core.signalPoles = function () {
+  var L = Core.ROAD_LINES, out = [];
+  for (var i = 0; i < L.length; i++) for (var j = 0; j < L.length; j++) {
+    if (Math.abs(L[i]) > 335 || Math.abs(L[j]) > 335) continue;
+    var ox = Core.roadHalf(L[i]) + 1.6, oz = Core.roadHalf(L[j]) + 1.6;
+    [[1, 1, 0], [-1, -1, 0], [1, -1, 1], [-1, 1, 1]].forEach(function (q) {
+      out.push({ x: L[i] + q[0] * ox, z: L[j] + q[1] * oz, group: q[2] });
+    });
+  }
+  return out;
+};
+// 16 s cycle.  0 = green, 1 = yellow, 2 = red.  Never green for both groups.
+Core.signalPhase = function (t) {
+  var c = ((t % 16) + 16) % 16;
+  if (c < 7) return { a: 0, b: 2 };
+  if (c < 8) return { a: 1, b: 2 };
+  if (c < 15) return { a: 2, b: 0 };
+  return { a: 2, b: 1 };
+};
+
 Core.clamp = clamp; Core.lerp = lerp; Core.damp = damp; Core.angDiff = angDiff;
 
 // HUD shows km/h = world units/s * KMH.  Every "30 km/h" rule uses this.
@@ -79,9 +144,39 @@ function obbObb(ax, az, aa, ahw, ahl, bx, bz, ba, bhw, bhl) {
 }
 Core.obbObb = obbObb;
 
+// ── SPATIAL GRID (uniform hash of collider AABBs) ───────────────
+// Big collider lists (city: ~1300 with trees) are queried through a grid so a car only tests what is near it.
+// Lists under GRID_MIN stay brute-force (interiors, tests).  The grid is rebuilt lazily when the list length
+// changes (pump destroyed / respawned).  Colliders must not change bounds after creation.
+Core.GRID_MIN = 64; Core.GRID_CELL = 24;
+var _stampN = 0;
+function gridFor(cols) {
+  var g = cols._grid;
+  if (g && g.n === cols.length) return g;
+  if (cols.length < Core.GRID_MIN) return null;
+  var C = Core.GRID_CELL; g = { n: cols.length, cells: {} };
+  for (var i = 0; i < cols.length; i++) {
+    var b = cols[i], x0 = Math.floor(b.minx / C), x1 = Math.floor(b.maxx / C), z0 = Math.floor(b.minz / C), z1 = Math.floor(b.maxz / C);
+    for (var cx = x0; cx <= x1; cx++) for (var cz = z0; cz <= z1; cz++) { var k = cx * 100003 + cz; (g.cells[k] || (g.cells[k] = [])).push(b); }
+  }
+  cols._grid = g; return g;
+}
+// Colliders whose cells overlap the box. Always returns a NEW array (callers may mutate cols while iterating).
+Core.near = function (cols, x0, z0, x1, z1) {
+  var g = gridFor(cols); if (!g) return cols;
+  var C = Core.GRID_CELL, out = [], st = ++_stampN;
+  var cx0 = Math.floor(x0 / C), cx1 = Math.floor(x1 / C), cz0 = Math.floor(z0 / C), cz1 = Math.floor(z1 / C);
+  for (var cx = cx0; cx <= cx1; cx++) for (var cz = cz0; cz <= cz1; cz++) {
+    var cell = g.cells[cx * 100003 + cz]; if (!cell) continue;
+    for (var i = 0; i < cell.length; i++) { var b = cell[i]; if (b._st !== st) { b._st = st; out.push(b); } }
+  }
+  return out;
+};
+
 // Is a point inside any collider (optionally grown by pad)?
 Core.pointBlocked = function (x, z, cols, pad) {
   pad = pad || 0;
+  cols = Core.near(cols, x - pad, z - pad, x + pad, z + pad);
   for (var i = 0; i < cols.length; i++) {
     var b = cols[i];
     if (x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad) return b;
@@ -112,7 +207,8 @@ Core.segAabb = segAabb;
 
 // Earliest hit of a segment against all colliders: returns t (0..1) or 1 if clear.
 Core.segFirstHit = function (x0, z0, x1, z1, cols, pad) {
-  var best = 1;
+  var best = 1, p = pad || 0;
+  cols = Core.near(cols, Math.min(x0, x1) - p, Math.min(z0, z1) - p, Math.max(x0, x1) + p, Math.max(z0, z1) + p);
   for (var i = 0; i < cols.length; i++) {
     var t = segAabb(x0, z0, x1, z1, cols[i], pad);
     if (t >= 0 && t < best) best = t;
@@ -248,6 +344,7 @@ Core.stepCar = function (car, inp, P, dt, cols, hooks) {
 Core.resolveCar = function (car, cols, hooks, dt) {
   var HW = Core.CAR_HW, HL = Core.CAR_HL;
   var reach = HL + 1.5;
+  cols = Core.near(cols, car.x - reach - 3, car.z - reach - 3, car.x + reach + 3, car.z + reach + 3);
   for (var pass = 0; pass < 3; pass++) {
     var any = false;
     for (var i = 0; i < cols.length; i++) {

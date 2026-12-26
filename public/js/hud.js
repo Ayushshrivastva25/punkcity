@@ -36,9 +36,9 @@ function triggerDrama(title, sub, reward, col) {
 }
 
 // ───────── overlays ─────────
-function anyOverlay() { return ['map-ov', 'ms-ov', 'pause-ov'].some(function (id) { return $(id).classList.contains('show'); }); }
+function anyOverlay() { return ['map-ov', 'ms-ov', 'pause-ov', 'shop-ov'].some(function (id) { return $(id).classList.contains('show'); }); }
 function closeOverlays() {
-  ['map-ov', 'ms-ov', 'pause-ov'].forEach(function (id) { $(id).classList.remove('show'); });
+  ['map-ov', 'ms-ov', 'pause-ov', 'shop-ov'].forEach(function (id) { $(id).classList.remove('show'); });
   G.paused = false; if (G.running) clock.getDelta();
 }
 function toggleOverlay(id) {
@@ -49,6 +49,7 @@ function toggleOverlay(id) {
     $(id).classList.add('show'); G.paused = true;
     if (id === 'ms-ov') buildMissionPanel();
     if (id === 'map-ov') drawFullMap();
+    if (id === 'shop-ov' && typeof buildCarShop === 'function') buildCarShop();
     keys = {}; IN.gas = IN.brk = IN.nos = IN.hnd = false;
   }
 }
@@ -59,11 +60,26 @@ function updateHUD(dt, force) {
   var car = G.car;
   var foot = G.mode === 'foot';
   var cl = document.body.classList; if (cl.contains('foot') !== foot) cl.toggle('foot', foot);
-  setT('hspeed', foot ? '0' : Math.round(Math.hypot(car.vx, car.vz) * Core.KMH));
+  var kmh = foot ? 0 : Math.round(Math.hypot(car.vx, car.vz) * Core.KMH);
+  setT('hspeed', kmh);
+  var topK = Math.max(120, Core.KMH * 62 * 1.3), pct = Math.min(100, Math.round(kmh / topK * 100));
+  if (_tc.gauge !== pct) {
+    _tc.gauge = pct; var ga = $('g-arc');
+    if (ga) { ga.style.strokeDashoffset = 100 - pct; ga.style.stroke = pct > 82 ? '#ff4455' : pct > 55 ? '#ffcc33' : '#0ffcd4'; }
+  }
+  var gr = kmh < 3 ? 'N' : String(Math.min(6, 1 + Math.floor(kmh / (topK / 6))));
+  setT('gear', (!foot && car.vf < -1) ? 'R' : gr);
+  if (_tc.boost !== !!car.boosting) { _tc.boost = !!car.boosting; document.body.classList.toggle('boost', _tc.boost); }
+  var lowH = car.health < 30; if (_tc.lowH !== lowH) { _tc.lowH = lowH; $('b-health').classList.toggle('low', lowH); }
   setW('b-health', car.health); setW('b-fuel', car.fuel); setW('b-nitro', car.nitro);
   var hb = $('b-health').firstElementChild, fb = $('b-fuel').firstElementChild;
   hb.style.background = car.health < 30 ? '#ff2222' : '#ff6644';
   fb.style.background = car.fuel < 20 ? '#ff4433' : car.fuel < 40 ? '#ffcc00' : '#00ffcc';
+  setT('n-health', Math.round(car.health)); setT('n-fuel', Math.round(car.fuel)); setT('n-nitro', Math.round(car.nitro));
+  var loc = 'OPEN ROAD', lcss = '#9ab', cm = CAR_MODELS[G.selCar];
+  if (typeof OW !== 'undefined') { for (var li = 0; li < OW.ALL_CITIES.length; li++) { var lc = OW.ALL_CITIES[li]; if (Math.max(Math.abs(car.x - lc.cx), Math.abs(car.z - lc.cz)) < lc.ext) { loc = lc.name; lcss = lc.css; break; } } }
+  setT('loc-name', loc); var ln = $('loc-name'); if (ln && ln.style.color !== lcss) ln.style.color = lcss;
+  setT('loc-car', cm ? cm.name : '');
   setT('money', '$' + Math.floor(G.money));
   var st = ''; for (var i = 0; i < 5; i++) st += i < G.stars ? '<b>★</b>' : '☆';
   if (_tc.stars !== st) { _tc.stars = st; $('stars').innerHTML = st; }
@@ -101,7 +117,7 @@ function updateObjectiveHud() {
   var o = missionHudInfo();
   setT('obj-title', o.title); setT('obj-sub', o.sub);
   var tg = currentTarget(), d = '';
-  var px = G.mode === 'foot' ? G.foot.x : G.car.x, pz = G.mode === 'foot' ? G.foot.z : G.car.z;
+  var px = G.mode === 'foot' ? G.foot.x : (G.walk ? G.walk.x : G.car.x), pz = G.mode === 'foot' ? G.foot.z : (G.walk ? G.walk.z : G.car.z);
   var arrow = $('obj-arrow');
   if (tg && G.mode === 'car') {
     var dx = tg.x - px, dz = tg.z - pz, dist = Math.hypot(dx, dz);
@@ -112,7 +128,7 @@ function updateObjectiveHud() {
   } else arrow.style.visibility = 'hidden';
   setT('obj-dist', d);
   var tm = missionTimer(), te = $('timer');
-  if (tm !== null) { te.style.display = 'block'; setT('timer', Math.max(0, Math.ceil(tm)) + 's'); te.classList.toggle('warn', tm < 10); }
+  if (tm !== null) { te.style.display = 'block'; var ts = Math.max(0, Math.ceil(tm)); setT('timer', G.gm === 'heist' ? Math.floor(ts / 60) + ':' + ('0' + ts % 60).slice(-2) : ts + 's'); te.classList.toggle('warn', tm < 10); }
   else te.style.display = 'none';
 }
 
@@ -129,6 +145,9 @@ function renderMap(ctx, S, cx, cz, scale, a, full) {
   var P = mapProject(S, cx, cz, scale, a), i, p, q;
   ctx.clearRect(0, 0, S, S);
   ctx.fillStyle = full ? '#07080f' : 'rgba(6,8,16,0.92)'; ctx.fillRect(0, 0, S, S);
+  // open world: terrain / roads / cities layer (pre-rendered once; skipped on the small map while inside Punk City)
+  var owOn = typeof OWMap !== 'undefined' && OWMap.ready && (full || Math.abs(cx) > Core.CITY_HALF - 40 || Math.abs(cz) > Core.CITY_HALF - 40);
+  if (owOn) OWMap.draw(ctx, S, cx, cz, scale, a);
   // city floor
   var H = Core.CITY_HALF;
   ctx.fillStyle = '#10121c'; ctx.beginPath();
@@ -148,7 +167,7 @@ function renderMap(ctx, S, cx, cz, scale, a, full) {
     ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.lineTo(c3[0], c3[1]); ctx.lineTo(c4[0], c4[1]); ctx.closePath(); ctx.fill();
   }
   // street names (full map)
-  if (full) {
+  if (full && scale > 0.5) {
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.font = (S * 0.016) + 'px Orbitron, sans-serif'; ctx.textAlign = 'center';
     p = P(0, -H + 14); ctx.fillText('PUNK AVENUE', p[0], p[1]);
     p = P(-H + 10, 0); ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(-Math.PI / 2); ctx.fillText('CENTRAL BLVD', 0, 0); ctx.restore();
@@ -163,6 +182,7 @@ function renderMap(ctx, S, cx, cz, scale, a, full) {
     ctx.font = fs + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(pl.icon, pp[0], pp[1] + 1);
     if (full) { ctx.font = 'bold ' + (S * 0.02) + 'px Orbitron, sans-serif'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.fillText(pl.name, pp[0], pp[1] + fs * 0.95); ctx.textBaseline = 'middle'; }
   });
+  if (owOn) OWMap.overlay(ctx, P, S, full);
   // objective
   var tg = currentTarget();
   if (tg) {
@@ -176,12 +196,16 @@ function renderMap(ctx, S, cx, cz, scale, a, full) {
   if (G.rival) { var rp = P(G.rival.car.x, G.rival.car.z); ctx.fillStyle = '#cc66ff'; ctx.beginPath(); ctx.arc(rp[0], rp[1], full ? S * 0.011 : S * 0.03, 0, Math.PI * 2); ctx.fill(); }
   // police
   ctx.fillStyle = '#3355ff';
+  var sight = (typeof PW !== 'undefined' && PW.sightT > 0) || G.gm !== 'story';
+  if (typeof BEASTS !== 'undefined') { ctx.fillStyle = '#ff3a55'; BEASTS.forEach(function (b) { if (b.dead || (!sight && Math.hypot(b.x - G.car.x, b.z - G.car.z) > 90)) return; var bp = P(b.x, b.z); ctx.beginPath(); ctx.arc(bp[0], bp[1], full ? S * 0.007 : S * 0.02, 0, Math.PI * 2); ctx.fill(); }); }
+  ctx.fillStyle = '#ff8844'; (G.foes || []).forEach(function (f) { if (f.dead || !f.gang || (!sight && Math.hypot(f.car.x - G.car.x, f.car.z - G.car.z) > 90)) return; var fp = P(f.car.x, f.car.z); ctx.fillRect(fp[0] - 2, fp[1] - 2, 4, 4); });
+  if (typeof heistMapMarks === 'function') heistMapMarks(ctx, P, full, S);
   G.cops.forEach(function (c) { var cp = P(c.car.x, c.car.z); ctx.beginPath(); ctx.arc(cp[0], cp[1], full ? S * 0.008 : S * 0.022, 0, Math.PI * 2); ctx.fill(); });
   // other players
   if (typeof mpDrawMarkers === 'function') mpDrawMarkers(ctx, P, full ? S * 0.01 : S * 0.025);
   // player arrow
   var me = G.mode === 'foot' ? PLACES[G.place] : G.car, mx, mz, ang;
-  if (G.mode === 'foot') { mx = me.cx; mz = me.cz; ang = 0; } else { mx = G.car.x; mz = G.car.z; ang = G.car.a; }
+  if (G.mode === 'foot') { mx = me.cx; mz = me.cz; ang = 0; } else if (G.walk) { mx = G.walk.x; mz = G.walk.z; ang = G.walk.yaw; } else { mx = G.car.x; mz = G.car.z; ang = G.car.a; }
   var pp2 = P(mx, mz), al = full ? S * 0.022 : S * 0.065;
   var ca = ang - a;                                        // heading relative to the map rotation
   ctx.save(); ctx.translate(pp2[0], pp2[1]); ctx.rotate(-ca + (full ? 0 : 0));
@@ -196,17 +220,18 @@ function drawEdgeIcon(ctx, S, pp, pl) {
   ctx.font = (S * 0.06) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(pl.icon, x, y + 1);
 }
 function drawMiniMap() {
-  var c = G.mode === 'foot' ? { x: PLACES[G.place].cx, z: PLACES[G.place].cz, a: 0 } : G.car;
+  var c = G.mode === 'foot' ? { x: PLACES[G.place].cx, z: PLACES[G.place].cz, a: 0 } : (G.walk ? { x: G.walk.x, z: G.walk.z, a: G.camYaw } : G.car);
   // clip to a circle once
   renderMap(MMC, 256, c.x, c.z, 0.52, G.mode === 'foot' ? Math.PI : c.a, false);
 }
 function drawFullMap() {
   var c = G.mode === 'foot' ? PLACES[G.place] : G.car;
-  renderMap(MAPX, 900, 0, 0, 900 / (Core.CITY_HALF * 2 + 30), Math.PI, true);
+  renderMap(MAPX, 900, 0, 0, 900 / (OW.WORLD * 2 + 200), Math.PI, true);   // the whole open world
 }
 function buildMapLegend() {
   var el = $('map-legend'), h = '';
   Object.keys(PLACES).forEach(function (k) { var p = PLACES[k]; h += '<div class="lg" style="border-color:' + p.css + '55"><i>' + p.icon + '</i><div style="color:' + p.css + '">' + p.name + '<small>' + p.info + '</small></div></div>'; });
+  h += '<div class="lg"><i>⛽</i><div>FUEL STOPS<small>Every city and roadside outpost</small></div></div><div class="lg"><i>★</i><div>STUNT JUMPS<small>Gold = still to do</small></div></div>';
   h += '<div class="lg"><i style="color:#ffcc00">◆</i><div>OBJECTIVE<small>Your current mission</small></div></div>';
   h += '<div class="lg"><i style="color:#ff3355">▲</i><div>YOU</div></div>';
   h += '<div class="lg"><i style="color:#3355ff">●</i><div>POLICE</div></div>';
@@ -215,8 +240,10 @@ function buildMapLegend() {
 
 // ───────── mission list overlay ─────────
 function buildMissionPanel() {
-  var h = '<div class="mh">STORY — FINISH ALL 10 TO WIN</div>';
-  MAIN.forEach(function (m, i) {
+  var L = ML(), CH = { 1: 'PUNK CITY · NEW BLOOD', 2: 'STONE CITY · THE KINGPIN', 3: 'FOG CITY · THE HOLLOW', 4: 'RAVEN CITY · THE STORM', 5: 'TITAN CITY · THE OLD GODS', 6: 'PUNK CITY · THE MIDNIGHT KEY' }, lastCh = 0;
+  var h = '<div class="mh">SHARDS OF THE NIGHT — ' + (G.story ? G.story.shards : 0) + ' / 4 SHARDS · ' + L.length + ' MISSIONS</div>';
+  L.forEach(function (m, i) {
+    if (m.ch && m.ch !== lastCh) { lastCh = m.ch; h += '<div class="mh" style="font-size:.7em;opacity:.8">CHAPTER ' + m.ch + ' — ' + CH[m.ch] + '</div>'; }
     var st = i < G.m.cur ? 'done' : i === G.m.cur ? 'active' : 'locked';
     h += '<div class="mrow ' + st + '"><div class="n">' + (st === 'done' ? '✓' : (i + 1)) + '</div><div><div class="t">' + m.title + '</div><div class="b">' + (st === 'locked' ? 'Locked — finish the previous mission' : m.brief) + '</div></div><div class="r">+$' + m.reward + '</div></div>';
   });

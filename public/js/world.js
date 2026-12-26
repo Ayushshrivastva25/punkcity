@@ -136,8 +136,8 @@ function buildWorld() {
 
   // ground
   var outer = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), bas(0x0a0c10));
-  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.06; root.add(outer);
-  var gnd = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshBasicMaterial({ map: texAsphalt() }));
+  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.06; if (typeof OW === "undefined") root.add(outer);   // the open-world terrain replaces the old flat floor
+  var gnd = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshBasicMaterial({ map: typeof texWetAsphalt === 'function' ? texWetAsphalt(['#ff2fb8', '#00e5ff', '#ffaa30', '#b070ff']) : texAsphalt() }));
   gnd.rotation.x = -Math.PI / 2; root.add(gnd);
 
   buildRoadMarks(root);
@@ -149,6 +149,8 @@ function buildWorld() {
   var specialAt = {};
   Object.keys(PLACES).forEach(function (k) { var p = PLACES[k]; specialAt[p.cx + ',' + p.cz] = k; });
   blocks.forEach(function (b) { b.special = specialAt[b.x + ',' + b.z] || null; });
+  // blocks kept clear for custom models: forest, shop, armory, safehouse, depot
+  blocks.forEach(function (b) { if (/^(-180,-180|180,-180|-120,-120|-120,120|120,-120|180,120)$/.test(b.x + ',' + b.z)) b.special = 'custom'; });
   W.blocks = blocks;
 
   var sw = new THREE.InstancedMesh(new THREE.BoxGeometry(44, 0.35, 44), new THREE.MeshBasicMaterial({ map: swTex }), blocks.length);
@@ -166,23 +168,25 @@ function buildWorld() {
   blocks.forEach(function (b) {
     if (b.special) return;
     var h = 20 + rnd() * 78, v = Math.floor(rnd() * 6);
-    variants[v].list.push({ w: 28, h: h, d: 28, x: b.x, y: h / 2 + 0.35, z: b.z, ou: Math.floor(rnd() * 4) / 4 });
-    caps.push({ x: b.x, y: h + 0.75, z: b.z, h: h });
+    var top = tierTower(root, variants[v].list, b.x, b.z, h, Math.floor(rnd() * 4) / 4);
+    caps.push({ x: b.x, y: h + 0.75, z: b.z, h: h, top: top });
     addCol(b.x, b.z, 14, 14, 'building');
   });
   variants.forEach(function (vr) { if (vr.list.length) root.add(mergeBuildings(vr.list, vr.mat)); });
-  var capGeoList = caps.map(function (c) { return { w: 28.6, h: 0.8, d: 28.6, x: c.x, y: c.y, z: c.z, ou: 0 }; });
+  var capGeoList = caps.map(function (c) { return { w: c.top + 0.6, h: 0.8, d: c.top + 0.6, x: c.x, y: c.y, z: c.z, ou: 0 }; });
   var capMesh = mergeBuildings(capGeoList, lam(0x0b0b14)); root.add(capMesh);
   // blinking roof beacons on the taller towers
   W.beacons = [];
   caps.forEach(function (c, i) { if (c.h > 60 && i % 2 === 0) { var bl = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff2200 })); bl.position.set(c.x, c.y + 1.2, c.z); root.add(bl); W.beacons.push(bl); } });
 
   // places
-  buildGas(root); buildGarage(root); buildBank(root); buildClub(root); buildTune(root);
+  (W.oldGas = new THREE.Group(), root.add(W.oldGas), buildGas(W.oldGas)); (W.oldGarage = new THREE.Group(), root.add(W.oldGarage), buildGarage(W.oldGarage)); buildBank(root); buildClub(root); buildTune(root);
   Object.keys(PLACES).forEach(function (k) { buildPlaceMarker(root, PLACES[k]); });
 
   buildStreetLights(root);
   buildPerimeter(root);
+  buildCityDetail(root, caps, rnd);
+  if (typeof buildOpenWorld === 'function') buildOpenWorld(root, rnd, caps);   // open world: terrain, roads, bridges, tunnels, forests, cities, ads
 
   // waypoint beam
   var beam = new THREE.Group();
@@ -224,13 +228,15 @@ function updateSky(tod, camPos) {
   W.dayF = f;
   var hor = [Core.lerp(0.09, 0.62, f) + warm * 0.38, Core.lerp(0.05, 0.78, f) + warm * 0.1, Core.lerp(0.18, 0.95, f) - warm * 0.2];
   var zen = [Core.lerp(0.01, 0.16, f), Core.lerp(0.01, 0.40, f), Core.lerp(0.07, 0.85, f)];
-  if (Math.abs(f - W.skyF) > 0.004 || warm > 0) {
+  var T = W.skyTint, tm = T && T.m > 0.002 ? T.m : 0;                              // per-city sky identity (set by city_themes.js)
+  if (tm) { var br = Core.lerp(0.22, 1, f); for (var q = 0; q < 3; q++) { hor[q] = Core.lerp(hor[q], T.hor[q] * br, tm); zen[q] = Core.lerp(zen[q], T.zen[q] * br, tm); } }
+  if (Math.abs(f - W.skyF) > 0.004 || warm > 0 || tm || (T && T.dirty)) {
     var p = W.skyGeo.attributes.position, c = W.skyGeo.attributes.color;
     for (var i = 0; i < p.count; i++) {
       var t = Core.clamp(p.getY(i) / 420, 0, 1); t = Math.pow(t, 0.7);
       c.setXYZ(i, Core.lerp(hor[0], zen[0], t), Core.lerp(hor[1], zen[1], t), Core.lerp(hor[2], zen[2], t));
     }
-    c.needsUpdate = true; W.skyF = f;
+    c.needsUpdate = true; W.skyF = f; if (T) T.dirty = tm > 0;
   }
   W.horizon = hor;
   if (W.scene.fog) W.scene.fog.color.setRGB(hor[0], hor[1], hor[2]);
@@ -239,6 +245,8 @@ function updateSky(tod, camPos) {
   W.hemi.color.setRGB(Core.lerp(0.45, 0.75, f), Core.lerp(0.5, 0.85, f), Core.lerp(0.9, 1.0, f));
   W.sun.intensity = Core.lerp(0.0, 0.85, f);
   W.sun.color.setRGB(1, Core.lerp(0.7, 0.97, f), Core.lerp(0.5, 0.92, f));
+  if (tm) { W.hemi.intensity *= Core.lerp(1, T.hemiI, tm); W.hemi.color.r = Core.lerp(W.hemi.color.r, T.hemi[0], tm); W.hemi.color.g = Core.lerp(W.hemi.color.g, T.hemi[1], tm); W.hemi.color.b = Core.lerp(W.hemi.color.b, T.hemi[2], tm);
+    W.sun.intensity *= Core.lerp(1, T.sunI, tm); W.sun.color.r = Core.lerp(W.sun.color.r, T.sun[0], tm); W.sun.color.g = Core.lerp(W.sun.color.g, T.sun[1], tm); W.sun.color.b = Core.lerp(W.sun.color.b, T.sun[2], tm); }
   W.stars.material.opacity = 1 - f;
   var a = (tod - 6) / 24 * Math.PI * 2;
   W.sunSp.position.set(Math.cos(a) * 420, Math.sin(a) * 420, -150).add(camPos);
@@ -315,14 +323,7 @@ function buildStreetLights(root) {
 }
 
 // ── perimeter wall ──
-function buildPerimeter(root) {
-  var H = Core.CITY_HALF, mat = lam(0x2a2a36), stripe = bas(0xff3355);
-  [[0, -H, H + 4, 1.5], [0, H, H + 4, 1.5], [-H, 0, 1.5, H + 4], [H, 0, 1.5, H + 4]].forEach(function (q) {
-    addBox(root, q[2] * 2, 6, q[3] * 2, q[0], 3, q[1], mat);
-    addBox(root, q[2] * 2 + 0.2, 0.5, q[3] * 2 + 0.2, q[0], 5.2, q[1], stripe);
-    addCol(q[0], q[1], q[2], q[3], 'wall');
-  });
-}
+function buildPerimeter(root) { /* the old city wall was removed: Punk City is open to the world on every side */ }
 
 // ── place exterior helpers ──
 function buildPlaceMarker(root, p) {
@@ -437,4 +438,21 @@ function buildGarage(root) {
   addCol(cx - 12.5, cz, 0.55, 10, 'wall', 'garage');
   addCol(cx + 12.5, cz, 0.55, 10, 'wall', 'garage');
   addCol(cx - 9, cz - 7, 1.6, 1.1, 'prop'); addCol(cx + 9, cz - 7, 1.6, 1.1, 'prop');
+}
+
+// ── stepped towers: a wide base that narrows as it rises, with ledges and shopfronts ──
+function tierTower(root, list, x, z, h, ou) {
+  var T = h > 55 ? [[28, 0.45], [24, 0.76], [19.6, 1]] : h > 34 ? [[28, 0.62], [22, 1]] : [[28, 1]], from = 0;
+  T.forEach(function (t, i) {
+    var th = h * t[1] - from, y = from + 0.35;
+    list.push({ w: t[0], h: th, d: t[0], x: x, y: y + th / 2, z: z, ou: ou });
+    if (i < T.length - 1) addBox(root, t[0] + 0.8, 0.7, t[0] + 0.8, x, y + th, z, lam(0x8d8578));   // stone ledge
+    from = h * t[1];
+  });
+  // shopfront: lit windows, a dark fascia and an awning whose colour depends on the block
+  var k = Math.abs(Math.round(x / 7 + z / 11)) % 4;
+  addBox(root, 28.3, 2.6, 28.3, x, 1.9, z, bas([0x6b5a2e, 0x2e5a6b, 0x5a2e55, 0x3d5a35][k]));
+  addBox(root, 28.9, 0.5, 28.9, x, 3.5, z, lam(0x20222a));
+  [-9, 0, 9].forEach(function (o) { [-14.2, 14.2].forEach(function (e) { addBox(root, 0.5, 2.6, 0.5, x + o + 4.5, 1.9, z + e, lam(0x20222a)); addBox(root, 0.5, 2.6, 0.5, x + e, 1.9, z + o + 4.5, lam(0x20222a)); }); });
+  return T[T.length - 1][0];
 }

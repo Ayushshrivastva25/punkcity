@@ -194,6 +194,7 @@ function clubInteract(I, f) {
 
 // ───────── TUNE SHOP ─────────
 function tuneInteract(I, f) {
+  if (Math.hypot(f.x - 0, f.z + 6.0) < 2.5) return { text: 'CAR DEALER — BUY OR SWAP YOUR CAR', short: 'CARS', act: function () { if (typeof openCarShop === 'function') openCarShop(); } };
   for (var i = 0; i < I.pedestals.length; i++) {
     var p = I.pedestals[i];
     if (Math.hypot(f.x - p.x, f.z - p.z) < 3.0) {

@@ -82,7 +82,7 @@ function setupInput() {
   padEl.addEventListener('pointerup', pup); padEl.addEventListener('pointercancel', pup); padEl.addEventListener('lostpointercapture', pup);
 
   // camera look (right side of the screen on touch, mouse drag on desktop) — on-foot only
-  function lookDown(e) { if (G.mode !== 'foot') return; look.id = e.pointerId; look.lx = e.clientX; look.ly = e.clientY; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} }
+  function lookDown(e) { if (G.mode !== 'foot' && !G.walk) return; look.id = e.pointerId; look.lx = e.clientX; look.ly = e.clientY; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} }
   function lookMove(e) { if (e.pointerId !== look.id) return; look.dx += e.clientX - look.lx; look.dy += e.clientY - look.ly; look.lx = e.clientX; look.ly = e.clientY; }
   function lookUp(e) { if (e.pointerId === look.id) look.id = null; }
   [$('look'), $('c')].forEach(function (el) {
@@ -107,7 +107,7 @@ function setupInput() {
 }
 
 function carInput() {
-  if (G.freeze) return { throttle: 0, brake: 0, steer: 0, analog: false, hand: true, nitro: false };
+  if (G.freeze || G.walk) return { throttle: 0, brake: 0, steer: 0, analog: false, hand: true, nitro: false };
   var steer = 0, analog = false;
   if (pad.id !== null && Math.abs(pad.x) > 0.001) {
     var s = pad.x, dz = 0.07;
@@ -117,7 +117,7 @@ function carInput() {
   return {
     throttle: (keys['w'] || keys['arrowup'] || IN.gas) ? 1 : 0,
     brake: (keys['s'] || keys['arrowdown'] || IN.brk) ? 1 : 0,
-    steer: steer, analog: analog,
+    steer: (typeof G.prank === 'object' && G.prank && G.prank.invert > 0) ? -steer : steer, analog: analog,
     hand: !!(keys[' '] || IN.hnd),
     nitro: !!(keys['shift'] || IN.nos)
   };
@@ -153,6 +153,7 @@ function applyUpgrades() {
   if (G.upg.nitro3) { P.nitroAcc *= 1.25; P.nitroUse *= 0.8; P.nitroTopMul = 1.38; }
   if (G.upg.topspeed) { P.top *= 1.26; P.acc *= 1.1; }
   if (G.upg.armor) P.armor = 0.6;
+  var pf = G.gm === 'story' && CAR_MODELS[G.selCar] && CAR_MODELS[G.selCar].perf; if (pf) { P.top *= pf.top; P.acc *= pf.acc; }
   G.P = P;
 }
 
@@ -169,19 +170,20 @@ function startGame() {
 }
 
 function resetGame() {
+  if (typeof Fx !== 'undefined') Fx.reset();
   var i;
   for (i = 0; i < G.peds.length; i++) W.root.remove(G.peds[i].mesh); G.peds = [];
-  removeCops(); removeRival(); stopSiren(); stopClubMusic(); commClear(); G.said = {};
+  removeCops(); removeRival(); if (typeof clearActors === 'function') clearActors(); G.jump = null; G.jumps = {}; G.tunnels = {}; G.surface = null; stopSiren(); stopClubMusic(); commClear(); G.said = {};
   for (i = 0; i < G.parts.length; i++) W.root.remove(G.parts[i]); G.parts = [];
   if (G.place) leaveInteriorState();
   if (G.carMesh) W.root.remove(G.carMesh);
-  var m = CAR_MODELS[G.selCar], versus = G.gm !== 'story', isCop = versus && typeof mp !== 'undefined' && mp.role === 'cop';
-  G.carMesh = isCop ? buildCarMesh({ police: true, color: 0x15204a, accent: 0x0a0a18, roof: 0x0a0a14 }) : buildCarMesh({ color: m.color, accent: m.accent, roof: m.roof, stripe: m.stripe });
+  var m = CAR_MODELS[G.selCar], versus = G.gm !== 'story', isCop = versus && typeof mp !== 'undefined' && mp.role === 'police';
+  G.carMesh = isCop ? buildCarMesh({ police: true, color: 0x15204a, accent: 0x0a0a18, roof: 0x0a0a14 }) : buildCarMesh({ color: m.color, accent: m.accent, roof: m.roof, stripe: m.stripe, wedge: m.wedge, glow: m.glow });
   W.root.add(G.carMesh);
-  G.car = Core.makeCar(4, 4, 0); G.car.fuel = versus ? 100 : 35; G.car.nitro = 100;
+  G.car = Core.makeCar(4, 4, 0); G.car.fuel = versus ? 100 : 35; G.car.nitro = 100; if (typeof styleReset === 'function') styleReset();
   if (versus && mp.start) { G.car.x = mp.start.x; G.car.z = mp.start.z; G.car.a = mp.start.a; }
   G.upg = {}; applyUpgrades();
-  G.mode = 'car'; G.place = null; G.over = false; G.paused = false;
+  G.mode = 'car'; G.place = null; G.over = false; G.paused = false; G.walk = null; if (G.hero) G.hero.visible = false; if (typeof npcResetAll === 'function' && typeof WK !== 'undefined' && WK.ready) npcResetAll();
   G.money = 200; G.score = 0; G.kills = 0; G.heat = 0; G.stars = 0; G.evadeT = 0; G.bustT = 0;
   G.tod = 9.0; G.t = 0; G.grace = 3; G.clubSecs = 0; G.clubDecay = 0; G.copSpawnCD = 0; G.outFuelWarn = false; G.speedMax = 0;
   G.camYaw = 0; G.camT = 1; G.fov = 62; G.shake = 0; G.interact = null;
@@ -225,8 +227,11 @@ var crashHooks = {
 };
 function applyDamage(dmg, impact) {
   if (G.grace > 0 || G.mode !== 'car') return;
-  if (G.gm === 'chase' && mp.role === 'cop') { playBump(Math.min(1, impact / 40)); return; }      // police cars are indestructible
+  if ((G.armorT || 0) > 0) dmg *= 0.55;
+  if (typeof PW !== 'undefined' && PW.shieldT > 0) return;
+  if (G.gm === 'heist' && mp.role === 'police') { playBump(Math.min(1, impact / 40)); return; }      // police cars are indestructible
   G.car.health = Math.max(0, G.car.health - dmg);
+  if (typeof Fx !== 'undefined') Fx.hit(dmg);
   playBump(Math.min(1, impact / 40)); cameraShake(0.25, Math.min(0.9, 0.2 + impact / 60));
   if (G.car.health <= 0) { if (G.gm !== 'story') mpWrecked(); else gameOver('WRECKED'); }
 }
@@ -287,7 +292,8 @@ function placePed(p) {
   p.mesh.rotation.y = Math.atan2(hx * p.dir, hz * p.dir);
 }
 function spawnPeds() {
-  for (var i = 0; i < 70; i++) G.peds.push(spawnPed());
+  var pedN = (typeof Dev !== 'undefined') ? Dev.q().peds : 70;
+  for (var i = 0; i < pedN; i++) G.peds.push(spawnPed());
   var kissers = G.peds.filter(function (p) { return p.kind === 'kiss'; });
   for (var k = 0; k + 1 < kissers.length; k += 2) {
     var a = kissers[k], b = kissers[k + 1]; a.partner = b; b.partner = a;
@@ -321,16 +327,22 @@ function checkKills() {
   var car = G.car, sp = Math.hypot(car.vx, car.vz);
   if (G.grace > 1.5) return;
   var s = Math.sin(car.a), c = Math.cos(car.a);
+  if (G.mode === 'car' && typeof WK !== 'undefined' && WK.list) WK.list.forEach(function (n) {   // story people are shoved aside, not killed
+    var dx = n.x - car.x, dz = n.z - car.z, lf = dx * s + dz * c, ll = dx * c - dz * s;
+    if (!n.mesh.visible || Math.abs(ll) > Core.CAR_HW + 0.6 || Math.abs(lf) > Core.CAR_HL + 0.6) return;
+    var push = (ll >= 0 ? 1 : -1) * (Core.CAR_HW + 0.8) - ll; n.x += c * push; n.z -= s * push;
+    n.mesh.position.set(n.x, wkY(n.x, n.z), n.z); car.vx *= 0.8; car.vz *= 0.8;
+  });
   for (var i = 0; i < G.peds.length; i++) {
     var p = G.peds[i]; if (p.dead) continue;
     var dx = p.x - car.x, dz = p.z - car.z;
     if (dx * dx + dz * dz > 30) continue;
     var lf = dx * s + dz * c, ll = dx * c - dz * s;
     if (Math.abs(ll) < Core.CAR_HW + 0.5 && Math.abs(lf) < Core.CAR_HL + 0.5) {
-      if (sp < 7) { p.s += p.dir * 3 * 0.02; p.off += (ll > 0 ? 1 : -1) * 0.05; continue; }   // slow roll: ped is nudged, not killed
+      if (sp < 7) { p.s += p.dir * 3 * 0.1; p.off += (ll > 0 ? 1 : -1) * 0.6; continue; }   // slow roll: ped is nudged, not killed
       p.dead = true; p.deadT = 0; p.mesh.rotation.x = Math.PI / 2; p.mesh.position.y = 0.25;
       if (p.partner) p.partner.partner = null;
-      G.kills++; G.score += 100; G.money += 40;
+      G.kills++; G.score += 100;
       addHeat(1);
       playPedHit();
       // splat flies forward a little
@@ -355,10 +367,15 @@ function onStarsUp() {
   startSiren(); G.copSpawnCD = 0;
   toast('WANTED LEVEL ' + G.stars + ' — POLICE!', 2000, '#ff4433');
 }
-function removeCops() { for (var i = 0; i < G.cops.length; i++) W.root.remove(G.cops[i].mesh); G.cops = []; }
+function removeCops() { for (var i = 0; i < G.cops.length; i++) { W.root.remove(G.cops[i].mesh); disposeCarMesh(G.cops[i].mesh); } G.cops = []; }
 
 function spawnCop() {
   var car = G.car, tries = 0, n;
+  if (typeof OW !== 'undefined' && !(Math.abs(car.x) < 330 && Math.abs(car.z) < 330)) {      // open world: spawn on a nearby road node
+    var nodes = OW.graph().nodes, pick = null, k = 0;
+    for (; k < 40 && !pick; k++) { var nd = nodes[Math.floor(Math.random() * nodes.length)], dd = Math.hypot(nd.x - car.x, nd.z - car.z); if (dd > 120 && dd < 260) pick = nd; }
+    if (pick) { placeCopAt(pick.x, pick.z); return; }
+  }
   do { n = { i: Math.floor(Math.random() * Core.ROAD_LINES.length), j: Math.floor(Math.random() * Core.ROAD_LINES.length) }; tries++; }
   while (tries < 30 && (Math.hypot(Core.ROAD_LINES[n.i] - car.x, Core.ROAD_LINES[n.j] - car.z) < 110 || Math.hypot(Core.ROAD_LINES[n.i] - car.x, Core.ROAD_LINES[n.j] - car.z) > 230));
   placeCopAt(Core.ROAD_LINES[n.i], Core.ROAD_LINES[n.j]);
@@ -375,7 +392,7 @@ function copParams() { var P = Core.defaultParams(); P.top = 34 + G.stars * 5; P
 
 function updateCops(dt) {
   var car = G.car, i, j;
-  if (G.gm !== 'story') return;                       // police are real players in versus modes
+  if (G.gm !== 'story' && !(G.gm === 'heist' && mp.role !== 'police')) return;   // police are real players in the heist
   if (G.stars > 0) {
     G.copSpawnCD -= dt;
     if (G.cops.length < G.stars && G.copSpawnCD <= 0) { spawnCop(); G.copSpawnCD = 2.2; }
@@ -386,13 +403,14 @@ function updateCops(dt) {
     var dx = car.x - cc.x, dz = car.z - cc.z, dist = Math.sqrt(dx * dx + dz * dz);
     nearest = Math.min(nearest, dist);
     var los = dist < 90 && Core.lineOfSight(cc.x, cc.z, car.x, car.z, W.cols);
-    if (los || dist < 30) seen = true;
+    var ghost = typeof PW !== 'undefined' && PW.ghostT > 0; if (ghost) los = false;
+    if (!ghost && (los || dist < 30)) seen = true;
     // target: straight at the player when in sight, otherwise follow the road graph
     var tx, tz;
     if (los && dist < 90) { tx = car.x + car.vx * Math.min(0.6, dist / 80); tz = car.z + car.vz * Math.min(0.6, dist / 80); }
     else {
       c.pathT -= dt;
-      if (c.pathT <= 0 || !c.path.length) { c.path = Core.findPath(cc.x, cc.z, car.x, car.z, 6); c.pathT = 0.9; }
+      if (c.pathT <= 0 || !c.path.length) { var inCity = Math.abs(car.x) < 330 && Math.abs(car.z) < 330 && Math.abs(cc.x) < 330 && Math.abs(cc.z) < 330; c.path = (inCity || typeof OW === 'undefined') ? Core.findPath(cc.x, cc.z, car.x, car.z, 6) : OW.route(cc.x, cc.z, car.x, car.z, 6); c.pathT = inCity ? 0.9 : 1.6; }
       while (c.path.length && Math.hypot(c.path[0].x - cc.x, c.path[0].z - cc.z) < 16) c.path.shift();
       if (c.path.length) { tx = c.path[0].x; tz = c.path[0].z; } else { tx = car.x; tz = car.z; }
     }
@@ -410,7 +428,7 @@ function updateCops(dt) {
     c.hitCD = Math.max(0, c.hitCD - dt);
     for (j = i + 1; j < G.cops.length; j++) Core.collideCars(cc, G.cops[j].car, 1, 1);
     // runaway cop: bring it back near the action
-    if (dist > 320) { var r = G.cops.splice(i, 1)[0]; W.root.remove(r.mesh); i--; continue; }
+    if (dist > 340) { var r = G.cops.splice(i, 1)[0]; W.root.remove(r.mesh); i--; continue; }
     syncCarMesh(c.mesh, cc, dt, W.dayF === undefined ? 0 : 1 - W.dayF);
     c.blink += dt;
     var on = Math.floor(c.blink * 6) % 2 === 0;
@@ -440,12 +458,12 @@ function spawnRival(cps, top) {
   removeRival();
   var p = cps[0], n = cps[1], a = Math.atan2(n.x - p.x, n.z - p.z);
   var car = Core.makeCar(p.x + Math.cos(a) * 5, p.z - Math.sin(a) * 5, a);
-  var mesh = buildCarMesh({ color: 0x6a1bb0, accent: 0x15002a, roof: 0x0a0014, stripe: true });
+  var mesh = buildCarMesh({ color: 0x6a1bb0, accent: 0x15002a, roof: 0x0a0014, stripe: true, glow: 0xb030ff });
   var lab = makeLabel('VIPER', '#cc66ff', 14, 4.4); lab.position.set(0, 7, 0); mesh.add(lab);
   W.root.add(mesh);
   G.rival = { car: car, mesh: mesh, rt: { cps: cps, idx: 1, finished: false, brain: {} }, top: top, hitCD: 0, finished: false };
 }
-function removeRival() { if (G.rival) { W.root.remove(G.rival.mesh); G.rival = null; } }
+function removeRival() { if (G.rival) { W.root.remove(G.rival.mesh); disposeCarMesh(G.rival.mesh); G.rival = null; } }
 function updateRival(dt) {
   var r = G.rival; if (!r) return;
   var P = Core.defaultParams(); P.top = r.top; P.acc = 22; P.nitroTopMul = 1;
@@ -461,6 +479,27 @@ function updateRival(dt) {
 }
 
 // ═══════════ CAR MODE ═══════════
+// ── open world: surface drag, water recovery, stuck-in-scenery recovery ──
+var OFFROAD_CAP = { grass: 38, sand: 28, rock: 26, cliff: 12 };          // world units / s  (x2 = km/h)
+function openWorldPhysics(car, sp, dt) {
+  if (typeof OW === 'undefined' || G.mode !== 'car' || G.jump) return sp;
+  G.owAcc = (G.owAcc || 0) + dt;
+  if (G.owAcc >= 0.08 || !G.surface) {                     // surface lookup is not free: sample ~12 times a second
+    G.owAcc = 0; G.surface = OW.surfaceAt(car.x, car.z);
+    if (G.surface === 'water') { splashRecover(car); return 0; }
+  }
+  var cap = OFFROAD_CAP[G.surface];
+  if (cap && sp > cap) { var k = 1 - Math.min(0.9, 2.2 * dt * (sp - cap) / sp); car.vx *= k; car.vz *= k; sp *= k; }
+  return sp;
+}
+function splashRecover(car) {
+  var p = OW.nearestRoadPoint(car.x, car.z);
+  car.x = p.x; car.z = p.z; car.a = p.a; car.vx = car.vz = 0; car.vf = 0; car.vl = 0;
+  if (G.carMesh) { G.carMesh.userData.gy = undefined; }
+  car.health = Math.max(1, car.health - 12); G.shake = 0.6; G.shakeT = 0.4;
+  if (typeof toast === 'function') toast('SPLASH!  Car fished out and put back on the road', 2600, '#4aa3ff');
+}
+
 function updateCarMode(dt) {
   var car = G.car, inp = carInput();
   var vf0 = car.vf;
@@ -469,9 +508,10 @@ function updateCarMode(dt) {
   G.grace = Math.max(0, G.grace - dt);
   var sp = Math.hypot(car.vx, car.vz);
   G.speedMax = Math.max(G.speedMax, sp * Core.KMH);
+  sp = openWorldPhysics(car, sp, dt);
 
-  // fuel (more speed → more fuel)
-  if (sp > 0.5 && G.gm === 'story') car.fuel = Math.max(0, car.fuel - (0.05 + sp * 0.0062) * dt);
+  // fuel (more speed → more fuel).  Halved for the big world; fill up at city services and roadside outposts.
+  if (sp > 0.5 && gmLive()) car.fuel = Math.max(0, car.fuel - (0.025 + sp * 0.0031) * dt);
   if (car.fuel <= 0 && !G.outFuelWarn) { G.outFuelWarn = true; toast('OUT OF FUEL!  Roll to a stop and call a tow', 3000, '#ff4433'); }
   if (car.fuel > 5) G.outFuelWarn = false;
 
@@ -485,24 +525,30 @@ function updateCarMode(dt) {
   computeCarInteract();
 }
 
+function gmLive() { return G.gm === 'story' || G.gm === 'heist'; }
 function computeCarInteract() {
-  if (G.gm !== 'story') { G.interact = null; return; }
+  if (!gmLive()) { G.interact = null; return; }
+  if (G.walk) return;
   var car = G.car, kmh = Math.hypot(car.vx, car.vz) * Core.KMH, best = null, k;
   for (k in PLACES) {
     var p = PLACES[k], d = Math.hypot(car.x - p.svc.x, car.z - p.svc.z);
+    if (G.gm === 'heist' && k !== 'gas' && k !== 'garage') continue;
     if (d < p.svc.r + 2.5) {
       if (kmh > 25) { best = { text: 'SLOW DOWN — ' + p.name, act: null }; }
       else best = { text: placeActionLabel(k), act: function (key) { return function () { placeAction(key); }; }(k), place: k };
       break;
     }
   }
+  if (!best && typeof instNear === 'function' && gmLive() && G.gm === 'story') { var ii = instNear(car); if (ii) best = instInteract(ii, kmh); }
+  if (!best && typeof serviceNear === 'function') { var sv = serviceNear(car); if (sv) best = serviceInteract(sv, kmh); }
   if (!best && car.fuel <= 0 && kmh < 4) best = { text: 'CALL TOW TRUCK — FREE RIDE TO THE GAS STATION', act: callTow };
+  if (!best && kmh < 6 && !G.jump && G.stars === 0 && G.gm === 'story' && G.m && G.m.cur > 0 && typeof exitCar === 'function') best = { text: 'GET OUT OF THE CAR', short: 'EXIT', act: exitCar };
   G.interact = best;
 }
 function placeActionLabel(k) {
   var car = G.car;
   if (k === 'gas') { var need = 100 - car.fuel; return need < 3 ? 'TANK IS FULL' : 'REFUEL — $' + Math.ceil(need * 0.5); }
-  if (k === 'garage') { var hp = Math.ceil(100 - car.health); return hp <= 0 ? 'FREE INSPECTION' : (G.flags.garage ? 'REPAIR — $' + hp * 2 : 'REPAIR — FREE (FIRST VISIT)'); }
+  if (k === 'garage') { var hp = Math.ceil(100 - car.health); return hp <= 0 ? 'CAR IS IN PERFECT SHAPE' : (G.flags.garage ? 'REPAIR — $' + hp * 2 : 'REPAIR — FREE (FIRST VISIT)'); }
   if (k === 'bank') return 'ENTER THE BANK';
   if (k === 'club') return 'ENTER CLUB NEON';
   if (k === 'tune') return 'ENTER THE TUNE SHOP';
@@ -512,7 +558,7 @@ function placeAction(k) {
   var car = G.car;
   if (k === 'gas') {
     var need = 100 - car.fuel;
-    if (need < 3) { toast('Tank is already full', 1400, '#00ffcc'); return; }
+    if (need < 3) { toast('Tank is full. Buy ammo at an ARMORY', 1800, '#ffcc00'); return; }
     var cost = Math.ceil(need * 0.5);
     if (G.money <= 0) { toast('No money for fuel!', 1600, '#ff4433'); return; }
     var pay = Math.min(cost, G.money), add = need * (pay / cost);
@@ -522,7 +568,7 @@ function placeAction(k) {
     mEvent('refuel');
   } else if (k === 'garage') {
     var hp = Math.ceil(100 - car.health);
-    if (hp <= 0) { toast('Car checked — all good!', 1500, '#00d8ff'); mEvent('garage'); G.flags.garage = true; return; }
+    if (hp <= 0) { mEvent('garage'); G.flags.garage = true; return; }
     var cost2 = G.flags.garage ? hp * 2 : 0;
     if (G.money < cost2) { toast('Need $' + cost2 + ' to repair', 1800, '#ff4433'); return; }
     G.money -= cost2; car.health = 100; G.flags.garage = true;
@@ -533,8 +579,9 @@ function placeAction(k) {
 }
 function callTow() {
   var s = PLACES.gas.svc; var c = G.car;
-  c.x = s.x; c.z = s.z + 0.5; c.a = Math.PI; c.vx = c.vz = 0; c.w = 0; c.fuel = 10;
-  G.outFuelWarn = false; setCarCameraSnap(); toast('TOWED TO THE GAS STATION (+10 fuel)', 2200, '#00ffcc');
+  if (typeof OW !== 'undefined') { var best = null, bd = Math.hypot(c.x - s.x, c.z - s.z); OW.services().forEach(function (v) { var d = Math.hypot(c.x - v.x, c.z - v.z); if (d < bd) { bd = d; best = v; } }); if (best) s = best; }
+  c.x = s.x; c.z = s.z + 0.5; c.a = Math.PI; c.vx = c.vz = 0; c.w = 0; c.fuel = 10; G.jump = null; c.air = 0; if (G.carMesh) G.carMesh.userData.gy = undefined;
+  G.outFuelWarn = false; setCarCameraSnap(); toast('TOWED TO THE NEAREST FUEL STOP (+10 fuel)', 2200, '#00ffcc');
 }
 function actPress() {
   if (!G.interact || !G.interact.act) return;
@@ -543,15 +590,16 @@ function actPress() {
 
 function unstuckCar() {
   if (!G.running || G.mode !== 'car' || G.over || G.freeze) return;
-  if (G.gm === 'race') { mpRespawn(); return; }
-  var c = G.car, n = Core.nearestNode(c.x, c.z);
-  c.x = Core.ROAD_LINES[n.i]; c.z = Core.ROAD_LINES[n.j];
-  c.a = Math.round(c.a / (Math.PI / 2)) * (Math.PI / 2); c.vx = c.vz = c.w = 0;
+  var c = G.car, p = (typeof OW !== 'undefined') ? OW.nearestRoadPoint(c.x, c.z) : null;
+  if (p && !OW.cityAt(c.x, c.z, 0)) { c.x = p.x; c.z = p.z; c.a = p.a; }                 // open world: back onto the nearest road
+  else { var n = Core.nearestNode(c.x, c.z); c.x = Core.ROAD_LINES[n.i]; c.z = Core.ROAD_LINES[n.j]; c.a = Math.round(c.a / (Math.PI / 2)) * (Math.PI / 2); }
+  c.vx = c.vz = c.w = 0; c.vf = c.vl = 0; G.jump = null; c.air = 0; if (G.carMesh) G.carMesh.userData.gy = undefined;
   setCarCameraSnap(); toast('POSITION RESET', 1200, '#0ffcd4');
 }
 
 // ═══════════ CAMERA (car) ═══════════
 function updateCarCamera(dt) {
+  if (G.walk) return;
   var car = G.car, sp = Math.hypot(car.vx, car.vz);
   var ty = car.a;
   if (sp > 8 && car.vf > 0) ty = car.a + Core.angDiff(car.a, Math.atan2(car.vx, car.vz)) * 0.45;      // lean into drifts
@@ -559,14 +607,16 @@ function updateCarCamera(dt) {
   var dist = 14.5 + sp * 0.06, h = 6.2 + sp * 0.028;
   var fx = Math.sin(G.camYaw), fz = Math.cos(G.camYaw);
   var cx = car.x - fx * dist, cz = car.z - fz * dist;
+  var gy = (G.carMesh && G.carMesh.userData.gy) || 0;
   var t = Core.armT(car.x, car.z, cx, cz, W.cols, 1.3);                        // never inside a building
   G.camT = Core.damp(G.camT, t, t < G.camT ? 30 : 3.5, dt);
   var tt = Math.min(G.camT, t < 1 ? t : 1);
-  var px = car.x + (cx - car.x) * tt, pz = car.z + (cz - car.z) * tt, py = Core.lerp(3.2, h, tt);
+  var px = car.x + (cx - car.x) * tt, pz = car.z + (cz - car.z) * tt, py = Core.lerp(3.2, h, tt) + gy + (car.air || 0) * 0.6;
+  if (typeof OW !== 'undefined') py = Math.max(py, OW.groundY(px, pz) + 1.6);          // never under the hillside
   var cam = W.camera;
   cam.position.set(px, py, pz);
   if (G.shakeT > 0) { G.shakeT -= dt; var a = G.shake * Math.min(1, G.shakeT * 4); cam.position.x += (Math.random() - 0.5) * a; cam.position.y += (Math.random() - 0.5) * a * 0.6; cam.position.z += (Math.random() - 0.5) * a; if (G.shakeT <= 0) G.shake = 0; }
-  cam.lookAt(car.x + fx * 7, 1.8, car.z + fz * 7);
+  cam.lookAt(car.x + fx * 7, 1.8 + gy + (car.air || 0) * 0.6, car.z + fz * 7);
   var tf = 62 + sp * 0.14 + (car.boosting ? 10 : 0);
   G.fov = Core.damp(G.fov, tf, 4, dt);
   if (Math.abs(cam.fov - G.fov) > 0.05) { cam.fov = G.fov; cam.updateProjectionMatrix(); }
@@ -585,7 +635,7 @@ function triggerWin() {
   if (G.over) return;
   G.over = true; G.running = false; stopSiren(); updateEngineSound(0, 0, false);
   setT('winscore', G.score); setT('winmoney', G.money);
-  $('win-epi').textContent = 'Viper is out of the picture, his cash is yours, and the whole city knows your name. Razor sends one last message: "Not bad for a rookie. Keep the engine running — there are always more streets to burn."';
+  $('win-epi').textContent = (G.gm === 'story' && typeof storyEnding === 'function') ? storyEnding() : 'Viper is out of the picture, his cash is yours, and the whole city knows your name. Razor sends one last message: "Not bad for a rookie. Keep the engine running — there are always more streets to burn."';
   $('winscreen').classList.add('show');
   playTone(660, 0.14, 'square', 0.05); setTimeout(function () { playTone(880, 0.18, 'sine', 0.05); }, 150);
 }
@@ -601,14 +651,23 @@ function loop() {
       G.t += dt;
       if (G.mode === 'car') {
         G.tod = (G.tod + dt * 0.08) % 24;
-        updateCarMode(dt);
-        updateCops(dt);
-        updatePeds(dt);
-        updateParticles(dt);
-        updateMissions(dt);
-        updateRival(dt);
-        mpModeUpdate(dt);
-        if (typeof mpCollide === 'function') mpCollide(dt);
+        // fixed-size sub-steps: AI, missions and collisions behave the same at 20 and 144 fps
+        var sub = Core.substeps(dt, 0.02), simT0 = performance.now();
+        for (var ss = 0; ss < sub.n; ss++) {
+          var h = sub.h;
+          updateCarMode(h);
+          updateCops(h);
+          updatePeds(h);
+          updateParticles(h);
+          updateMissions(h);
+          updateRival(h);
+          if (typeof updateOpenPlay === 'function') updateOpenPlay(h);
+          mpModeUpdate(h);
+          if (typeof mpCollide === 'function') mpCollide(h);
+          if (G.mode !== 'car' || G.over || G.paused || !G.running) break;   // a step may enter a building / end the run
+        }
+        G.simMs = performance.now() - simT0;
+        if (G.gm === 'story' && typeof updateWalk === 'function') updateWalk(dt);
         updateCarCamera(dt);
         updateSky(G.tod, W.camera.position);
         updateWorldFx(dt);
@@ -618,14 +677,20 @@ function loop() {
         updateEngineSound(0, 0, false);
       }
       updateHUD(dt);
+      if (typeof updateGun === 'function') updateGun(dt);
     }
   }
   if (typeof mpUpdateRemotes === 'function') mpUpdateRemotes(dt);
   W.renderer.render(W.scene, W.camera);
+  if (typeof Fx !== 'undefined' && G.running && !G.paused) Fx.update(dt);
+  if (typeof Dev !== 'undefined') Dev.frame(dt);
 }
 
 function updateWorldFx(dt) {
   var t = G.t, i;
+  if (typeof updateCityDetail === 'function') updateCityDetail(dt);
+  if (typeof updateRain === 'function') updateRain(dt);
+  if (typeof updateOpenWorld === 'function') updateOpenWorld(dt);
   for (i = 0; i < W.animated.length; i++) { var a = W.animated[i]; if (a.kind === 'ring') a.mat.opacity = 0.55 + Math.sin(t * 3) * 0.3; }
   var on = Math.floor(t * 1.6) % 2 === 0;
   for (i = 0; i < W.beacons.length; i++) W.beacons[i].material.color.setHex(on ? 0xff2200 : 0x330800);
@@ -642,6 +707,7 @@ function updateWorldFx(dt) {
 }
 
 window.addEventListener('load', function () {
+  if (typeof Dev !== 'undefined') Dev.init();
   setupInput();
   buildCarChips();
   $('btn-solo-play').addEventListener('click', function () { G.gm = 'story'; G.name = ($('mp-name').value || 'PLAYER').toUpperCase(); startGame(); });
@@ -650,10 +716,21 @@ window.addEventListener('load', function () {
   initHud();
 });
 
+function carSvg(m) {
+  if (m.wedge) return '<svg viewBox="0 0 200 70"><ellipse cx="100" cy="62" rx="86" ry="5" fill="rgba(0,0,0,.55)"/><path d="M8 50 L12 42 L48 37 L98 22 L128 22 L162 37 L192 44 L194 50 Z" fill="#5b5d63"/><path d="M100 25 L126 25 L154 37 L84 37 Z" fill="#17222c"/><rect x="150" y="22" width="34" height="3" fill="#16171a"/><rect x="156" y="24" width="2" height="10" fill="#16171a"/><rect x="10" y="44" width="14" height="3" fill="#ffa21a"/><rect x="178" y="41" width="14" height="3" fill="#ff3030"/><circle cx="48" cy="51" r="10" fill="#111"/><circle cx="48" cy="51" r="6" fill="#33353b"/><circle cx="152" cy="51" r="11" fill="#111"/><circle cx="152" cy="51" r="6" fill="#33353b"/></svg>';
+  var c = '#' + ('000000' + m.color.toString(16)).slice(-6), r = '#' + ('000000' + m.roof.toString(16)).slice(-6), a = '#' + ('000000' + m.accent.toString(16)).slice(-6);
+  return '<svg viewBox="0 0 200 70"><ellipse cx="100" cy="62" rx="86" ry="5" fill="rgba(0,0,0,.55)"/>' +
+    '<path d="M10 48 L12 36 L38 31 L64 18 L120 18 L150 31 L186 36 L192 48 Z" fill="' + c + '"/>' +
+    '<path d="M68 21 L118 21 L142 32 L58 32 Z" fill="#1b2e3d"/><path d="M62 31 L70 21 L72 21 L66 32 Z" fill="' + r + '"/>' +
+    (m.stripe ? '<rect x="60" y="17" width="64" height="3" fill="' + a + '"/>' : '') +
+    '<rect x="8" y="40" width="184" height="4" fill="' + a + '" opacity=".7"/><rect x="182" y="37" width="9" height="4" fill="#fff4b0"/><rect x="9" y="37" width="8" height="4" fill="#ff3030"/>' +
+    '<circle cx="48" cy="50" r="10" fill="#111"/><circle cx="48" cy="50" r="5" fill="#bbc"/><circle cx="154" cy="50" r="10" fill="#111"/><circle cx="154" cy="50" r="5" fill="#bbc"/></svg>';
+}
 function buildCarChips() {
-  var box = $('car-chips');
+  var box = $('car-chips'); if (!box) return;
   CAR_MODELS.forEach(function (m, i) {
-    var d = document.createElement('div'); d.className = 'chip' + (i === 0 ? ' active' : ''); d.textContent = m.name; d.style.color = m.css; d.style.borderColor = m.css;
+    var d = document.createElement('div'); d.className = 'chip ccard' + (i === 0 ? ' active' : ''); d.style.color = m.css; d.style.borderColor = m.css;
+    d.innerHTML = carSvg(m) + '<span class="cn">' + m.name + '</span>';
     d.addEventListener('click', function () { G.selCar = i; Array.prototype.forEach.call(box.children, function (c, j) { c.classList.toggle('active', j === i); }); });
     box.appendChild(d);
   });

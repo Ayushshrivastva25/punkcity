@@ -147,4 +147,57 @@ console.log('9) Rival AI laps (real city colliders)');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
+
+console.log('7) city dressing generators');
+{
+  const blocks = []; for (let bx = -5; bx <= 5; bx++) for (let bz = -5; bz <= 5; bz++) { if (!bx || !bz) continue; blocks.push({ x: bx * 60, z: bz * 60, special: (bx === 3 && bz === 3) ? 'club' : null }); }
+  const trees = Core.treeSpots(blocks);
+  const inRoad = (v) => Core.ROAD_LINES.some(l => Math.abs(v - l) < Core.roadHalf(l) + 0.3);
+  ok(trees.length > 20 && trees.length <= Math.ceil(blocks.length / 2), 'only a few trees on the walk paths (' + trees.length + ' for ' + (blocks.length - 1) + ' blocks, was ' + (blocks.length - 1) * 12 + ')');
+  ok(JSON.stringify(Core.treeSpots(blocks)) === JSON.stringify(trees), 'tree layout is deterministic');
+  ok(trees.every(t => !(inRoad(t.x) || inRoad(t.z)) ), 'no tree stands on a road');
+  const bcols = blocks.filter(b => !b.special).map(b => Core.box(b.x, b.z, 14, 14, 'building'));
+  ok(trees.every(t => !Core.pointBlocked(t.x, t.z, bcols, 0.5)), 'no tree inside a building collider');
+  const cw = Core.crosswalkStripes();
+  ok(cw.length > 3000 && cw.every(c => Math.abs(c.x) < 345 && Math.abs(c.z) < 345), 'crosswalk stripes in bounds (' + cw.length + ')');
+  const poles = Core.signalPoles();
+  ok(poles.length > 400 && poles.every(p => Math.abs(p.x) < 345), 'signal poles (' + poles.length + ')');
+  let bothGreen = 0, seen = new Set();
+  for (let t = 0; t < 64; t += 0.25) { const p = Core.signalPhase(t); if (p.a === 0 && p.b === 0) bothGreen++; seen.add(p.a + '' + p.b); }
+  ok(bothGreen === 0 && seen.size === 4, 'signals never both green; 4 phases seen');
+}
+
+console.log('8) spatial grid == brute force');
+{
+  const cols = []; for (let bx = -5; bx <= 5; bx++) for (let bz = -5; bz <= 5; bz++) { if (!bx || !bz) continue; cols.push(Core.box(bx * 60, bz * 60, 14, 14, 'building')); }
+  const blocks = cols.map(c => ({ x: (c.minx + c.maxx) / 2, z: (c.minz + c.maxz) / 2 }));
+  Core.treeSpots(blocks).forEach(s => cols.push(Core.box(s.x, s.z, 0.45, 0.45, 'tree')));
+  const brute = cols.slice(); delete brute._grid; Object.defineProperty(brute, 'length', { value: brute.length });   // same data, index disabled via GRID_MIN below
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let mism = 0;
+  const saveMin = Core.GRID_MIN;
+  for (let n = 0; n < 400; n++) {
+    const x = (rnd() - 0.5) * 680, z = (rnd() - 0.5) * 680, x2 = x + (rnd() - 0.5) * 120, z2 = z + (rnd() - 0.5) * 120, pad = rnd() * 2;
+    Core.GRID_MIN = 64; const a = [Core.pointBlocked(x, z, cols, pad) !== null, Core.segFirstHit(x, z, x2, z2, cols, pad)];
+    Core.GRID_MIN = 1e9; const plain = cols.slice(); const b = [Core.pointBlocked(x, z, plain, pad) !== null, Core.segFirstHit(x, z, x2, z2, plain, pad)];
+    if (a[0] !== b[0] || Math.abs(a[1] - b[1]) > 1e-9) mism++;
+  }
+  Core.GRID_MIN = saveMin;
+  ok(mism === 0, 'pointBlocked / segFirstHit identical to brute force on 400 random queries (mismatches ' + mism + ')');
+  // free driving along the central avenue and a tree-lined street, identical with and without the grid
+  function drive(useGrid) {
+    Core.GRID_MIN = useGrid ? 64 : 1e9; const list = cols.slice(); const P = Core.defaultParams(); let hits = 0, sx = 0, sz = 0;
+    for (const start of [[0, -320, 0], [-270, -320, 0], [-318, -320, 0]]) {      // avenue, street, curb lane beside the trees
+      const car = Core.makeCar(start[0], start[1], start[2]);
+      for (let i = 0; i < 600; i++) Core.stepCar(car, { throttle: 1, brake: 0, steer: 0, hand: false, nitro: false }, P, 1 / 60, list, { onImpact: () => hits++ });
+      sx += car.x; sz += car.z;
+    }
+    Core.GRID_MIN = saveMin; return { x: sx, z: sz, hits };
+  }
+  const g1 = drive(true), g0 = drive(false);
+  ok(Math.abs(g1.x - g0.x) < 1e-6 && Math.abs(g1.z - g0.z) < 1e-6 && g1.hits === g0.hits, `identical trajectories (hits ${g1.hits}/${g0.hits}, z=${g1.z.toFixed(1)})`);
+  const t0 = process.hrtime.bigint(); drive(true); const tg = Number(process.hrtime.bigint() - t0) / 1800 / 1000;
+  const t1 = process.hrtime.bigint(); drive(false); const tb = Number(process.hrtime.bigint() - t1) / 1800 / 1000;
+  ok(tg < tb, `grid faster than brute force per step: ${tg.toFixed(1)} us vs ${tb.toFixed(1)} us brute force`);
+}
 process.exit(fails ? 1 : 0);

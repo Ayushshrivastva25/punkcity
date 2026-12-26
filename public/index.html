@@ -185,6 +185,130 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
   #obj-sub{display:none}
   #bars .pn{padding:.3em .5em}
 }
+
+/* ═════════ VISUAL UPGRADE ═════════ */
+:root{--glass:linear-gradient(135deg,rgba(10,16,32,.78),rgba(8,10,22,.5));--glow:0 0 14px rgba(15,252,212,.18),inset 0 0 12px rgba(15,252,212,.06)}
+.pn{background:var(--glass);border:1px solid rgba(15,252,212,.38);border-left:3px solid var(--cy);box-shadow:var(--glow);border-radius:4px}
+body.desktop .pn{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.lbl .ic{font-style:normal;margin-right:.45em;opacity:.9}
+.bar{height:.62em;border-radius:2px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 4px rgba(0,0,0,.6)}
+.bar>i{background-image:linear-gradient(90deg,rgba(255,255,255,.0),rgba(255,255,255,.35));box-shadow:0 0 8px currentColor}
+#b-health>i{color:#ff5533}#b-fuel>i{color:#0ffcd4}#b-nitro>i{color:#ffa21f}
+#b-health.low{animation:pulseLow .7s infinite alternate}
+@keyframes pulseLow{from{opacity:1}to{opacity:.35}}
+#mm-wrap{border:2px solid rgba(15,252,212,.55);box-shadow:0 0 18px rgba(15,252,212,.25),inset 0 0 22px rgba(0,0,0,.8)}
+#money{text-shadow:0 0 14px rgba(125,255,154,.45),0 2px 0 rgba(0,0,0,.8)}
+.hb{background:var(--glass);box-shadow:var(--glow)}
+/* speedometer: arc gauge + big number + gear */
+#speedo{position:absolute;bottom:calc(var(--sb) + var(--pad));left:50%;transform:translateX(-50%);width:calc(var(--u)*21);text-align:center;pointer-events:none}
+body.desktop #speedo{left:auto;right:calc(var(--sr) + var(--pad));transform:none}
+body.foot #speedo{display:none}
+#gauge{width:100%;display:block;filter:drop-shadow(0 0 6px rgba(0,0,0,.8))}
+#gauge path{fill:none;stroke-width:9;stroke-linecap:round}
+#gauge .g-bg{stroke:rgba(255,255,255,.14)}
+#gauge .g-fg{stroke:var(--cy);stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .12s linear,stroke .2s;filter:drop-shadow(0 0 5px currentColor)}
+#spd-box{position:absolute;left:0;right:0;bottom:6%;display:flex;flex-direction:column;align-items:center;line-height:1}
+#spd-box .val{font-size:calc(var(--fs)*2.8);text-shadow:0 0 12px rgba(15,252,212,.5)}
+#spd-box .lbl{margin-top:.3em;font-size:.65em}
+#gear{position:absolute;right:4%;bottom:4%;font-size:calc(var(--fs)*1.05);color:#ffcc00;font-weight:900;border:1px solid rgba(255,204,0,.5);border-radius:3px;padding:.05em .45em;background:rgba(0,0,0,.5)}
+body.boost #gauge .g-fg{stroke:#ff9a1f}
+body.boost #spd-box .val{color:#ffcf7a;text-shadow:0 0 16px rgba(255,150,30,.8)}
+/* full-screen feedback */
+#fx-speed,#fx-hurt{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .12s}
+#fx-speed{z-index:12;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 52%,rgba(120,230,255,.22) 80%,rgba(160,255,240,.5) 100%)}
+#fx-hurt{z-index:13;background:radial-gradient(ellipse at 50% 50%,rgba(255,0,0,0) 40%,rgba(255,20,20,.55) 100%);box-shadow:inset 0 0 90px rgba(255,0,0,.55)}
+/* toast / comm */
+#toast{background:var(--glass);box-shadow:0 0 24px rgba(255,204,0,.25)}
+/* title screen: synthwave sun + perspective grid */
+#title{overflow:hidden;background:linear-gradient(#0b0220 0%,#2a0a47 52%,#0a0412 52%,#000 100%)}
+#title>*{position:relative;z-index:2}
+#title-bg{position:absolute!important;inset:0;z-index:0!important;pointer-events:none}
+#title-bg .sun{position:absolute;left:50%;top:36%;width:34vmin;height:34vmin;transform:translate(-50%,-50%);border-radius:50%;background:linear-gradient(#ffe45a 0%,#ff4fa8 55%,#a020ff 100%);box-shadow:0 0 80px rgba(255,60,160,.55);-webkit-mask:repeating-linear-gradient(to bottom,#000 0 62%,transparent 62% 68%,#000 68% 76%,transparent 76% 84%,#000 84% 100%);mask:repeating-linear-gradient(to bottom,#000 0 62%,transparent 62% 68%,#000 68% 76%,transparent 76% 84%,#000 84% 100%)}
+#title-bg .grid{position:absolute;left:-50%;right:-50%;top:52%;bottom:-40%;background:linear-gradient(rgba(15,252,212,.55) 1px,transparent 1px) 0 0/100% 7vmin,linear-gradient(90deg,rgba(15,252,212,.55) 1px,transparent 1px) 0 0/7vmin 100%;transform:perspective(40vmin) rotateX(62deg);transform-origin:50% 0;animation:gridMove 1.2s linear infinite;opacity:.55}
+@keyframes gridMove{to{background-position:0 7vmin,0 0}}
+#title h1{text-shadow:0 0 24px rgba(255,60,160,.6),0 0 2px #fff;animation:flick 6s infinite}
+#title h1 span{text-shadow:0 0 28px rgba(15,252,212,.9)}
+@keyframes flick{0%,92%,100%{opacity:1}93%{opacity:.75}94%{opacity:1}96%{opacity:.6}97%{opacity:1}}
+.chip{background:rgba(0,0,0,.45);transition:transform .15s,opacity .15s}.chip:hover{opacity:.9;transform:translateY(-2px)}
+.btn-cyan,.btn-gold,.btn-red{background:rgba(0,0,0,.4)}
+.ov{background:radial-gradient(ellipse at center,rgba(10,10,30,.8),rgba(0,0,0,.92))}
+@media (prefers-reduced-motion:reduce){#title-bg .grid,#title h1,#b-health.low{animation:none}}
+
+/* ── title menu panel ── */
+#menu-sum{font-size:calc(var(--fs)*.75);letter-spacing:.2em;color:rgba(255,255,255,.55);text-align:center}
+#menu-ov{position:fixed;inset:0;z-index:80;background:rgba(4,2,12,.94);display:none;flex-direction:column;align-items:center;justify-content:flex-start;gap:calc(var(--pad)*.8);padding:calc(var(--pad)*1.2);overflow:auto}
+#menu-ov h2{font-size:calc(var(--fs)*1.6);letter-spacing:.3em;color:var(--cy)}
+#menu-tabs{display:flex;gap:.6em;flex-wrap:wrap;justify-content:center}
+#menu-tabs .chip{opacity:.6}
+#menu-tabs .chip.active{opacity:1}
+.menu-body{display:none;flex-direction:column;align-items:center;gap:calc(var(--pad)*.7);width:min(92vw,calc(var(--u)*95))}
+.menu-body.show{display:flex}
+.menu-body .lbl{font-size:calc(var(--fs)*.75);letter-spacing:.25em;color:rgba(255,255,255,.5)}
+.cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--u)*36),1fr));gap:.8em;width:100%}
+.cg>div{border:2px solid;border-radius:6px;padding:.8em 1em;background:rgba(255,255,255,.04)}
+.cg b{letter-spacing:.2em;font-size:var(--fs)}.cg small{display:block;opacity:.6;letter-spacing:.15em;margin:.2em 0 .6em;font-size:calc(var(--fs)*.7)}
+.cg p{font-size:calc(var(--fs)*.78);line-height:1.5;opacity:.85;margin:.3em 0}
+.cg .th{color:#ff8866}
+
+/* v2.3 car cluster */
+.bar{height:.7em;border-radius:2px;position:relative;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 9%,rgba(0,0,0,.55) 9% 10%);pointer-events:none}
+.bar>i{box-shadow:0 0 8px currentColor}
+.lbl .num{float:right;color:#fff;font-weight:900;letter-spacing:.02em;opacity:.95}
+#bars .pn{border-left:3px solid rgba(15,252,212,.8)}
+#bars .pn:nth-child(1){border-left-color:#ff5533}#bars .pn:nth-child(3){border-left-color:#ffa21f}
+#gauge .g-ticks line{stroke:rgba(255,255,255,.4);stroke-width:1.2}
+#gauge .g-ticks line:nth-last-child(-n+3){stroke:#ff4455;stroke-width:2}
+#spd-box .val{font-style:italic;letter-spacing:.02em}
+#loc{position:absolute;left:0;right:0;top:-2.2em;display:flex;justify-content:center;gap:.8em;align-items:center;font-size:.68em;letter-spacing:.22em;color:#fff}
+#loc-name{padding:.25em .8em;border:1px solid currentColor;border-radius:3px;background:rgba(0,0,0,.55);text-shadow:0 0 8px currentColor}
+#loc-car{opacity:.75}
+/* car cards in the menu */
+#car-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.9em;width:min(92vw,900px)}
+.chip.ccard{display:flex;flex-direction:column;align-items:center;gap:.4em;padding:.8em .6em .7em;border-radius:8px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(0,0,0,.55));position:relative;overflow:hidden}
+.chip.ccard svg{width:100%;height:auto;filter:drop-shadow(0 4px 6px rgba(0,0,0,.7))}
+.chip.ccard .cn{font-weight:900;letter-spacing:.22em;font-size:1.05em}
+.chip.ccard{min-height:130px;justify-content:center}
+.chip.ccard.active::after{content:"SELECTED";position:absolute;top:.4em;right:.5em;font-size:.55em;letter-spacing:.2em;color:#fff;opacity:.85}
+.chip.ccard.active{box-shadow:0 0 18px -2px currentColor,inset 0 0 20px rgba(255,255,255,.06)}
+
+/* v3 story: narrator card, dialogue, shards */
+#narr{position:fixed;inset:0;z-index:40;display:none;pointer-events:auto;opacity:0;transition:opacity .5s;background:rgba(0,0,0,.35);cursor:pointer}
+#narr.show{display:block;opacity:1}
+#narr .nb{position:absolute;left:0;right:0;height:13vh;background:#000}#narr .nb.top{top:0}#narr .nb.bot{bottom:0}
+#narr-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86vw,760px);text-align:center;text-shadow:0 2px 14px #000}
+#narr-kicker{color:#ffd98a;letter-spacing:.45em;font-size:calc(var(--fs)*.9);opacity:.85}
+#narr-title{color:#fff;font-weight:900;letter-spacing:.2em;font-size:calc(var(--fs)*3);margin:.25em 0 .5em;text-shadow:0 0 24px rgba(255,217,138,.55)}
+#narr-text{color:#f4e8c8;font-style:italic;font-size:calc(var(--fs)*1.25);line-height:1.6;letter-spacing:.04em}
+#dlg{position:fixed;left:50%;bottom:calc(var(--sb) + var(--pad)*2);transform:translateX(-50%) translateY(14px);width:min(92vw,760px);z-index:41;display:none;align-items:flex-start;gap:1em;padding:1em 1.2em;background:rgba(5,8,18,.94);border-width:2px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:auto;cursor:pointer}
+#dlg.show{display:flex;opacity:1;transform:translateX(-50%) translateY(0)}
+#dlg-av{font-size:calc(var(--fs)*3.2);line-height:1;flex-shrink:0}
+#dlg-main{flex:1;min-width:0}
+#dlg-name{font-weight:900;letter-spacing:.25em;font-size:.9em}
+#dlg-txt{color:#fff;font-size:1.02em;line-height:1.5;margin:.35em 0 .2em;letter-spacing:.02em}
+#dlg-hint{color:#8fa;opacity:.6;font-size:.7em;letter-spacing:.2em;text-align:right;margin-top:.4em}
+#dlg-choices{display:flex;flex-direction:column;gap:.5em;margin-top:.6em}
+.dlg-ch{background:rgba(255,255,255,.06);border:1.5px solid;color:#fff;font-family:inherit;font-size:.95em;padding:.6em .9em;border-radius:6px;text-align:left;cursor:pointer;letter-spacing:.04em}
+.dlg-ch:hover{background:rgba(255,255,255,.16)}
+#shards{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + var(--pad)*.4);color:#ffd060;font-size:calc(var(--fs)*.95);letter-spacing:.3em;text-shadow:0 0 10px rgba(255,208,96,.6);pointer-events:none}
+body.foot #shards{display:none}
+#auth-box{display:flex;flex-direction:column;align-items:center;gap:.7em;position:relative;z-index:2}
+#shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1em;max-width:min(92vw,calc(var(--u)*80));margin-bottom:1em}
+.sh-card{border:2px solid #fff4;border-radius:10px;padding:.6em;text-align:center;background:#0009}
+.sh-card svg{width:100%;height:auto}
+.sh-card b{display:block;letter-spacing:.15em}
+.sh-card small{display:block;opacity:.75;margin:.2em 0}
+.sh-card button{margin-top:.3em}
+#shop-cash{color:#7dff9a;font-size:calc(var(--fs)*1.2);margin-bottom:.6em}
+#au-msg{color:#ff7788;min-height:1.2em}
+</style>
+<style>/* larger NPC chat text */
+#dlg-txt{font-size:clamp(18px,3.2vmin,28px)}
+#dlg-name,#comm-name{font-size:clamp(14px,2.4vmin,20px)}
+#comm-txt{font-size:clamp(16px,2.6vmin,22px)}
+#narr-text{font-size:clamp(18px,3vmin,28px)}
+.dlg-ch{font-size:clamp(16px,2.6vmin,22px)}
+#dlg-hint{font-size:clamp(12px,1.8vmin,16px)}
 </style>
 </head>
 <body>
@@ -194,13 +318,31 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
 <div class="screen show" id="title">
   <h1>PUNK <span>CITY</span></h1>
   <div class="sub">DRIVE · ROB · ESCAPE THE POLICE</div>
-  <input class="mp-input" id="mp-name" placeholder="YOUR NAME" maxlength="12" autocomplete="off"/>
-  <div class="chips" id="car-chips"></div>
-  <div class="chips" id="mode-chips" title="Game mode when you create a room"></div>
-  <div class="row" id="title-btns">
-    <button class="btn btn-cyan" id="btn-solo-play">SOLO PLAY</button>
+  <div id="title-bg"><i class="sun"></i><i class="grid"></i></div>
+  <div id="auth-box">
+    <div class="lbl" id="auth-lbl">LOG IN TO SAVE YOUR GAME</div>
+    <div id="au-msg"></div>
+    <input class="mp-input" id="au-user" placeholder="USERNAME" maxlength="16" autocomplete="username" autocapitalize="off"/>
+    <input class="mp-input" id="au-pass" type="password" placeholder="PASSWORD" maxlength="64" autocomplete="current-password"/>
+    <div class="row">
+      <button class="btn btn-cyan" id="btn-login">LOG IN</button>
+      <button class="mp-btn gold" id="btn-register">CREATE ACCOUNT</button>
+      <button class="mp-btn" id="btn-guest">PLAY AS GUEST</button>
+    </div>
+  </div>
+  <div id="menu-sum"></div>
+  <div class="row" id="title-btns" style="display:none">
+    <button class="btn btn-cyan" id="btn-continue">CONTINUE</button>
+    <button class="btn btn-gold" id="btn-solo-play">NEW GAME</button>
+    <button class="mp-btn" id="btn-mp-open">MULTIPLAYER</button>
+    <button class="mp-btn" id="btn-menu">☰ CITY GUIDE</button>
+    <button class="mp-btn red" id="btn-logout">LOG OUT</button>
+  </div>
+  <input class="mp-input" id="mp-name" type="hidden" value="PLAYER"/>
+  <div id="mp-lobby" class="row" style="display:none">
     <button class="mp-btn gold" id="btn-create-room">CREATE ROOM</button>
     <button class="mp-btn" id="btn-show-join">JOIN ROOM</button>
+    <button class="mp-btn" id="btn-mp-back">BACK</button>
   </div>
   <div id="mp-join-row" class="row" style="display:none">
     <input class="mp-input" id="mp-code-input" placeholder="ROOM CODE" maxlength="5" style="text-transform:uppercase;letter-spacing:.4em;width:min(50vw,calc(var(--u)*22))"/>
@@ -208,7 +350,7 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
   </div>
   <div id="mp-error"></div>
   <div id="mp-waiting" style="display:none;flex-direction:column;align-items:center;gap:.7em">
-    <div class="lbl">ROOM CODE — SHARE WITH FRIENDS (MAX 3)</div>
+    <div class="lbl">ROOM CODE — SHARE WITH FRIENDS (2 TO 5 PLAYERS)</div>
     <div id="mp-mode-tag" style="color:#ffcc00;letter-spacing:.2em;font-size:var(--fs)"></div>
     <div id="mp-room-code"></div>
     <div id="mp-players-list"></div>
@@ -217,19 +359,29 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
       <button class="mp-btn red" id="btn-mp-leave">LEAVE</button>
     </div>
   </div>
-  <div class="sub" style="letter-spacing:.2em;opacity:.7" id="title-help">FINISH ALL 10 STORY MISSIONS · FIRST TO FINISH WINS IN MULTIPLAYER</div>
+  <div class="sub" style="letter-spacing:.2em;opacity:.7" id="title-help">SOLO STORY · OR 2-5 PLAYER ROLE HEIST ONLINE</div>
+</div>
+
+<!-- ═════════ MENU (car · mode · track · city guide) ═════════ -->
+<div id="menu-ov">
+  <h2>CITY GUIDE</h2>
+  <div class="menu-body show" id="mt-cities"><div class="lbl">THE CITIES AND THEIR THREATS</div><div class="cg" id="city-guide"></div></div>
+  <button class="btn btn-cyan" id="btn-menu-close">DONE</button>
 </div>
 
 <canvas id="c"></canvas>
 
+<div id="narr"><div class="nb top"></div><div class="nb bot"></div><div id="narr-box"><div id="narr-kicker"></div><div id="narr-title"></div><div id="narr-text"></div></div></div>
+<div id="dlg" class="pn"><div id="dlg-av">🛰️</div><div id="dlg-main"><div id="dlg-name"></div><div id="dlg-txt"></div><div id="dlg-choices"></div><div id="dlg-hint">SPACE / TAP to continue</div></div></div>
 <!-- ═════════ HUD ═════════ -->
+<div id="fx-speed"></div><div id="fx-hurt"></div>
 <div id="hud">
   <div id="hud-tl">
     <div id="mm-wrap" title="Tap for full map"><canvas id="mm" width="256" height="256"></canvas><div id="mm-tag">MAP</div></div>
     <div id="bars">
-      <div class="pn"><span class="lbl">HEALTH</span><div class="bar" id="b-health"><i></i></div></div>
-      <div class="pn"><span class="lbl">FUEL</span><div class="bar" id="b-fuel"><i></i></div></div>
-      <div class="pn"><span class="lbl">NITRO</span><div class="bar" id="b-nitro"><i></i></div></div>
+      <div class="pn"><span class="lbl"><em class="ic">♥</em>HEALTH<b class="num" id="n-health">100</b></span><div class="bar" id="b-health"><i></i></div></div>
+      <div class="pn"><span class="lbl"><em class="ic">⛽</em>FUEL<b class="num" id="n-fuel">100</b></span><div class="bar" id="b-fuel"><i></i></div></div>
+      <div class="pn"><span class="lbl"><em class="ic">⚡</em>NITRO<b class="num" id="n-nitro">100</b></span><div class="bar" id="b-nitro"><i></i></div></div>
     </div>
   </div>
   <div id="mp-hud"><div class="mh-title">RACE · ALL MISSIONS</div><div id="mp-lb-rows"></div></div>
@@ -247,13 +399,24 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
     <div class="pn" id="wanted"><span class="lbl">WANTED</span><div id="stars"></div><div id="wstatus"></div></div>
     <div id="clock" class="pn">DAY 09:00</div>
     <div id="hud-btns">
+      <button class="hb" id="btn-nova" title="Ask NOVA for a hint (H)">🛰 NOVA</button>
       <button class="hb" id="btn-map">MAP</button>
       <button class="hb" id="btn-missions">MISSIONS</button>
       <button class="hb" id="btn-pause">❚❚</button>
     </div>
   </div>
 
-  <div class="pn" id="speedo"><span class="val" id="hspeed">0</span><span class="lbl"> KM/H</span></div>
+  <div id="shards"></div>
+  <div id="speedo">
+    <svg id="gauge" viewBox="0 0 140 84" aria-hidden="true">
+      <path class="g-bg" d="M14 76 A56 56 0 0 1 126 76" pathLength="100"/>
+      <g class="g-ticks"><line x1="8.0" y1="76.0" x2="18.0" y2="76.0"/><line x1="11.0" y1="56.8" x2="20.5" y2="59.9"/><line x1="19.8" y1="39.6" x2="27.9" y2="45.4"/><line x1="33.6" y1="25.8" x2="39.4" y2="33.9"/><line x1="50.8" y1="17.0" x2="53.9" y2="26.5"/><line x1="70.0" y1="14.0" x2="70.0" y2="24.0"/><line x1="89.2" y1="17.0" x2="86.1" y2="26.5"/><line x1="106.4" y1="25.8" x2="100.6" y2="33.9"/><line x1="120.2" y1="39.6" x2="112.1" y2="45.4"/><line x1="129.0" y1="56.8" x2="119.5" y2="59.9"/><line x1="132.0" y1="76.0" x2="122.0" y2="76.0"/></g>
+      <path id="g-arc" class="g-fg" d="M14 76 A56 56 0 0 1 126 76" pathLength="100"/>
+    </svg>
+    <div id="spd-box"><span class="val" id="hspeed">0</span><span class="lbl">KM/H</span></div>
+    <div id="gear">N</div>
+    <div id="loc"><span id="loc-name">OPEN ROAD</span><span id="loc-car"></span></div>
+  </div>
   <div id="prompt" class="pn"><div id="prompt-txt"></div><div id="prompt-bar"><i></i></div></div>
   <div id="hints">
     <div><b style="color:#fff">DRIVE</b> W/S gas·brake&nbsp; A/D steer&nbsp; SPACE handbrake&nbsp; SHIFT nitro</div>
@@ -290,11 +453,19 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
   <h3>MISSIONS</h3>
   <div id="ms-box"></div>
 </div>
+<div class="ov" id="shop-ov">
+  <h3>CAR DEALER</h3>
+  <div id="shop-cash"></div>
+  <div id="shop-grid"></div>
+  <button class="btn btn-cyan" id="shop-close">DONE</button>
+</div>
 <div class="ov" id="pause-ov">
   <h3>PAUSED</h3>
   <div class="row" style="flex-direction:column;gap:1em">
     <button class="btn btn-cyan" id="p-resume">RESUME</button>
     <button class="btn btn-gold" id="p-unstuck">UNSTUCK CAR</button>
+    <button class="btn btn-cyan" id="p-save">SAVE GAME</button>
+    <button class="btn btn-cyan" id="p-quality">GRAPHICS: HIGH</button>
     <button class="btn btn-red" id="p-quit">QUIT TO MENU</button>
   </div>
 </div>
@@ -320,14 +491,41 @@ body.foot #t-act{right:calc(var(--sr) + var(--pad)*1.5 + var(--btn)*.1);bottom:c
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/core.js"></script>
+<script src="js/openworld.js"></script>
 <script src="js/audio.js"></script>
-<script src="js/world.js"></script>
+<script src="js/world.js?v=17"></script>
 <script src="js/entities.js"></script>
 <script src="js/interiors.js"></script>
-<script src="js/game.js"></script>
+<script src="js/game.js?v=20"></script>
 <script src="js/hud.js"></script>
 <script src="js/missions.js"></script>
 <script src="js/foot.js"></script>
 <script src="js/mp.js"></script>
+<script src="js/city_detail.js?v=17"></script>
+<script src="js/openworld_play.js?v=20"></script>
+<script src="js/city_themes.js"></script>
+<script src="js/story.js"></script>
+<script src="js/meshes.js"></script>
+<script src="js/threats2.js"></script>
+<script src="js/landmarks2.js?v=21"></script>
+<script src="js/look.js"></script>
+<script src="js/walk.js"></script>
+<script src="js/gun.js"></script>
+<script src="js/institutions.js"></script>
+<script src="js/style.js"></script>
+<script src="js/heist_client.js"></script>
+<script src="js/account.js"></script>
+<script src="js/ads.js"></script>
+<script src="js/openworld_build.js?v=21"></script>
+<script src="js/fx.js"></script>
+<script src="js/devtools.js"></script>
+<script src="js/menu.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.6.9/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+<script src="js/extras.js?v=13"></script>
+<script src="js/props.js?v=16"></script>
+<script src="js/gang.js?v=20"></script>
+<script src="js/city.js?v=20"></script>
 </body>
 </html>
