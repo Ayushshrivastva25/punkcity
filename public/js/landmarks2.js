@@ -107,6 +107,10 @@ function lmTrain(root, o) {
   LM2.trains.push(tr); return tr;
 }
 function lmViaduct(root, o) {
+  var tv = OW.ALL_CITIES.filter(function (k) { return k.id === 'sunset'; })[0];
+  if (tv && Math.abs(o.axis === 'x' ? o.c - tv.cz : o.c - tv.cx) < 240 && Math.abs((o.a0 + o.a1) / 2 - (o.axis === 'x' ? tv.cx : tv.cz)) < 300) return;
+  var rv = OW.ALL_CITIES.filter(function (k) { return k.id === 'iron'; })[0];
+  if (rv && Math.abs((o.axis === 'x' ? o.c - rv.cz : o.c - rv.cx)) < 240 && Math.abs((o.a0 + o.a1) / 2 - (o.axis === 'x' ? rv.cx : rv.cz)) < 300) return;
   OW.SHELTERS = OW.SHELTERS || []; OW.SHELTERS.push({ axis: o.axis, c: o.c, a0: o.a0, a1: o.a1, w: 8 });
   var st = VSTYLE[o.style] || VSTYLE.steel, y = o.y || 15, L = o.a1 - o.a0, mid = (o.a0 + o.a1) / 2, ax = o.axis === 'x', i;
   function P(a, h, c) { return ax ? { x: a, y: h, z: o.c + c } : { x: o.c + c, y: h, z: a }; }
@@ -117,7 +121,8 @@ function lmViaduct(root, o) {
   B(L, 0.8, 3, mid, y - 1.8, 0, lam(0x15161a));                                   // girder
   var S = st.arch ? 2 * (y - 1.4) + 2.4 : 30, archR = (S - 2.4) / 2, arches = [];
   for (var a = o.a0 + S / 2; a < o.a1 - S / 2 + 1; a += S) {
-    if (!lmOnStreet(a - mid, 1.4)) [-11.6, 11.6].forEach(function (cc) { B(2.4, y - 1.4, 2.4, a, (y - 1.4) / 2, cc, lam(st.leg)); var p = P(a, 0, cc); addCol(p.x, p.z, 1.3, 1.3, 'prop'); });
+    if (!lmOnStreet(a - mid, 1.4)) [-11.6, 11.6].forEach(function (cc) { var at = P(a, 0, cc); if (OW.ALL_CITIES.some(function (k) { if (k.id === 'punk' || typeof cityLots !== 'function') return false; var L = cityLots(k); return Object.keys(L).some(function (n) { return Math.hypot(at.x - L[n][0], at.z - L[n][1]) < 46; }); })) return;   // no columns in front of a shop or garage
+      B(2.4, y - 1.4, 2.4, a, (y - 1.4) / 2, cc, lam(st.leg)); var p = P(a, 0, cc); addCol(p.x, p.z, 1.3, 1.3, 'prop'); });
     if (!st.arch) B(2.2, 1.8, 24, a, y - 2.3, 0, lam(st.leg));
     else if (a + S < o.a1 - S / 2 + 1 && !lmOnStreet(a - mid, 1.4) && !lmOnStreet(a + S - mid, 1.4)) [-9, 9].forEach(function (cc) { var p = P(a + S / 2, 0, cc); arches.push({ x: p.x, z: p.z }); });
     if (o.wire) { B(0.2, 7, 0.2, a, y + 3.5, 5, lam(0x15161a)); }
@@ -131,6 +136,7 @@ function lmViaduct(root, o) {
 }
 // open marble arcade built over a road lane: a roof you can drive under (storm shelter)
 function lmArcade(root, axis, c, a0, a1, y, col) {
+  var tc = OW.ALL_CITIES.filter(function (k) { return k.id === 'sunset'; })[0]; if (tc && Math.abs(c - (axis === 'x' ? tc.cz : tc.cx)) < 240 && Math.abs((a0 + a1) / 2 - (axis === 'x' ? tc.cx : tc.cz)) < 300) return;
   var ax = axis === 'x', L = a1 - a0, mid = (a0 + a1) / 2, m = lam(col || 0xf4efe2), g = lam(0xd9a63a);
   function B(len, hh, wd, a, h, cc, mat) { var p = ax ? { x: a, z: c + cc } : { x: c + cc, z: a }; return addBox(root, ax ? len : wd, hh, ax ? wd : len, p.x, h, p.z, mat); }
   B(L, 1.2, 22, mid, y + 0.6, 0, m); B(L, 0.5, 23, mid, y + 1.4, 0, g);
@@ -180,6 +186,7 @@ function lmSpire(root, t) {                                                     
   var lt = new THREE.Mesh(new THREE.SphereGeometry(0.7, 6, 6), bas(0xff3a2a)); lt.position.set(t.x, y0 + 16 + 44 + 0.8, t.z); root.add(lt);
 }
 function lmRotunda(root, t) {                                                        // marble ring of columns + golden dome
+  var tc = OW.ALL_CITIES.filter(function (k) { return k.id === 'sunset'; })[0]; if (tc && Math.hypot(t.x - tc.cx, t.z - tc.cz) < 300) return;
   var y0 = t.h + 1.2, mb = lam(0xefe9da), gold = lam(0xffc84a, { emissive: 0x3a2a00 }), cols = [], i;
   addBox(root, 18, 1.2, 18, t.x, y0 + 0.6, t.z, mb);
   for (i = 0; i < 10; i++) { var a = i * Math.PI * 2 / 10; cols.push({ x: t.x + Math.sin(a) * 7, z: t.z + Math.cos(a) * 7 }); }

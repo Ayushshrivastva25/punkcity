@@ -319,7 +319,7 @@ OW.cityGate = function (c, side) { var e = (c.main ? 342 : OW.CITY_EXT) - 0; ret
 OW.services = function () {
   buildRoads();
   var out = [];
-  OW.CITIES.forEach(function (c) { out.push({ id: 'svc-' + c.id, type: 'city', name: c.name + ' SERVICE', x: c.cx + 150, z: c.cz + 90, r: 9, spray: true }); });
+  OW.CITIES.forEach(function (c) { out.push({ id: 'svc-' + c.id, type: 'city', name: c.name + ' GARAGE', x: typeof cityLots === 'function' ? cityLots(c).garage[0] : c.cx + 150, z: typeof cityLots === 'function' ? cityLots(c).garage[1] : c.cz + 90, r: 9, spray: true }); });
   OW.OUTPOSTS.forEach(function (o) { out.push({ id: 'svc-' + o.id, type: 'outpost', name: o.name, x: o.x, z: o.z, r: 9, spray: false }); });
   return out;
 };
@@ -443,7 +443,7 @@ OW.adSlots = function () {
       var r = nearestRoad(x, z, 12); push(f.kind === 'tunnel' ? 'tunnel' : 'bridge', x, z, r ? r.y : 0, a, 20, 5, 'banner');
     });
   });
-  OW.OUTPOSTS.forEach(function (o) { push('forest', o.x + o.hx * 6, o.z + o.hz * 6, o.y, Math.atan2(-o.hx, -o.hz) + Math.PI / 2, 28, 10, 'billboard'); });
+  OW.OUTPOSTS.forEach(function (o) { push('forest', o.x - Math.sin(o.a || 0) * 34, o.z - Math.cos(o.a || 0) * 34, o.y, Math.atan2(-o.hx, -o.hz) + Math.PI / 2, 28, 10, 'billboard'); });
   return out;
 };
 function nearForest(x, z) { for (var a = -80; a <= 80; a += 40) for (var b = -80; b <= 80; b += 40) if (OW.forestDensity(x + a, z + b) > 0.3) return true; return false; }

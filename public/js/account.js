@@ -19,7 +19,7 @@ function accApi(path, method, body) {
 function collectSave() {
   var s = G.story || {};
   return {
-    v: 1, name: G.name, money: Math.round(G.money), bank: Math.round(G.bank || 0), score: Math.round(G.score), cur: G.m ? G.m.cur : 0,
+    v: 1, name: G.name, money: Math.round(G.money), bank: 0, score: Math.round(G.score), cur: G.m ? G.m.cur : 0, mid: G.m && CAMPAIGN[G.m.cur] ? CAMPAIGN[G.m.cur].id : null,
     owned: G.owned || [0], selCar: G.selCar, upg: G.upg || {}, ammo: G.ammo || 0,
     story: { style: s.style, shards: s.shards, seen: s.seen, trust: s.trust, events: s.events, rumour: s.rumour, vibe: s.vibe, warden: s.warden, end: s.end },
     flags: G.flags, bonus: G.bonus, jumps: G.jumps || {}, kills: G.kills, houndKills: G.houndKills || 0, tod: G.tod,
@@ -29,7 +29,12 @@ function collectSave() {
 }
 function applySave(sv) {
   if (!sv) return false;
-  G.money = sv.money | 0; G.bank = sv.bank | 0; G.score = sv.score | 0; G.owned = sv.owned && sv.owned.length ? sv.owned.slice() : [0];
+  // saves name the mission; older ones only had a number from the 12-mission list
+  var old = ['cash', 'walkIntro', 'stunts', 'tail', 'warden', 'getaway', 'outbreak', 'lab', 'trRaven', 'rally', 'titanFall', 'finale'];
+  var wanted = sv.mid || old[sv.cur], at = CAMPAIGN.map(function (m) { return m.id; }).indexOf(wanted);
+  if (at >= 0) sv = Object.assign({}, sv, { cur: at });
+  G.money = (sv.money | 0) + (sv.bank | 0);   // old deposits come back as cash
+  G.score = sv.score | 0; G.owned = sv.owned && sv.owned.length ? sv.owned.slice() : [0];
   G.selCar = G.owned.indexOf(sv.selCar) >= 0 ? sv.selCar : 0; G.upg = sv.upg || {}; G.ammo = sv.ammo | 0;
   G.flags = sv.flags || {}; G.bonus = sv.bonus || {}; G.jumps = sv.jumps || {}; G.kills = sv.kills | 0; G.houndKills = sv.houndKills | 0;
   if (sv.tod !== undefined) G.tod = sv.tod;
@@ -88,7 +93,7 @@ function accSubmit(path) {
 }
 function startSolo(loadSaved) {
   G.gm = 'story'; G.name = (document.getElementById('mp-name').value || 'PLAYER').toUpperCase();
-  G.owned = [0]; G.selCar = 0; G.ammo = 30; G.bank = 0; G.armorT = 0;
+  G.owned = [0]; G.selCar = 0; G.ammo = 30; G.armorT = 0;
   var sv = null;
   if (loadSaved) {
     if (ACC.user && ACC.token) {

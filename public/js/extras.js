@@ -57,10 +57,12 @@
   };
   var rival0 = updateRival;
   updateRival = function (dt) { rival0(dt); };
-  // ── BOLT: follows on foot, talks, listens ──
+  // ── NOVA's body: follows on foot, talks, listens ──
   var bot = null, wasFoot = false, panel, mic, shown = '', min = false;
-  function say(t) {
-    comm('BOLT', t, 4000);
+  var comm0 = comm;   // everything NOVA says, including hints, is spoken in the robot voice
+  comm = function (who, t, ms) { comm0(who, t, ms); if (who === 'NOVA' && t !== 'Listening…') speak(t); };
+  function say(t) { comm('NOVA', t, 4000); }
+  function speak(t) {
     if (!window.speechSynthesis) return;
     speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.pitch = 0.3; u.rate = 1.05; u.volume = 0.7; speechSynthesis.speak(u);
@@ -68,7 +70,7 @@
   function rule() { var m = curMission(); return m ? (R[m.id] || m.brief || m.title) : 'No mission right now.'; }
   function answer(q) {
     if (/mission|what|do|help|how|objective/.test(q)) return rule();
-    if (/money|cash|bank/.test(q)) return 'You have ' + Math.floor(G.money) + ' dollars, and ' + (G.bank || 0) + ' in the bank.';
+    if (/money|cash|bank/.test(q)) return 'You have ' + Math.floor(G.money) + ' dollars.';
     if (/fuel|health|car/.test(q)) return 'Fuel ' + Math.round(G.car.fuel) + ' percent. Car health ' + Math.round(G.car.health) + ' percent.';
     if (/hello|hi|hey/.test(q)) return 'Hello, driver.';
     return 'I did not get that. Ask about the mission, money or your car.';
@@ -79,7 +81,7 @@
     var r = new S(); r.lang = 'en-IN';
     r.onresult = function (e) { say(answer(e.results[0][0].transcript.toLowerCase())); };
     r.onerror = function () { say('I could not hear you. Check the microphone.'); };
-    try { r.start(); comm('BOLT', 'Listening…', 2500); } catch (e) { /* already listening */ }
+    try { r.start(); comm('NOVA', 'Listening…', 2500); } catch (e) { /* already listening */ }
   }
   function mesh() {
     var g = new THREE.Group(), m = lam(0x9fb4c8), e = bas(0x00ffd0);
@@ -115,7 +117,7 @@
     if (foot) {
       if (!bot) bot = mesh();
       var dx = p.x - bot.position.x, dz = p.z - bot.position.z, d = Math.hypot(dx, dz);
-      if (!wasFoot || d > 25) { bot.position.set(p.x + 1.5, p.y, p.z + 1.5); if (!wasFoot) say('Bolt online. Press V to talk to me.'); }
+      if (!wasFoot || d > 25) { bot.position.set(p.x + 1.5, p.y, p.z + 1.5); if (!wasFoot) say('Nova here, walking with you. Press V to talk to me.'); }
       else if (d > 2.5) { var k = Math.min(d - 2.5, 7 * dt) / d; bot.position.x += dx * k; bot.position.z += dz * k; }
       bot.position.y = p.y; bot.rotation.y = Math.atan2(dx, dz);
     }
@@ -128,7 +130,7 @@
 // ── round 3 ──
 (function () {
   // short campaign, grouped city by city (Punk, Stone, Fog, Raven, Titan)
-  var order = ['cash', 'walkIntro', 'stunts', 'tail', 'warden', 'getaway', 'outbreak', 'lab', 'trRaven', 'rally', 'titanFall', 'finale'];
+  var order = ['cash', 'walkIntro', 'stunts', 'tail', 'trGarg', 'getaway', 'outbreak', 'trPine', 'rally', 'trRaven', 'titanFall', 'trAegis', 'bank', 'finale'];
   var keep = order.map(function (id) { return CAMPAIGN.filter(function (m) { return m.id === id; })[0]; }).filter(Boolean);
   CAMPAIGN.splice.apply(CAMPAIGN, [0, CAMPAIGN.length].concat(keep));
   // institutions sit beside the road, never on it
@@ -425,7 +427,7 @@
 
 // ── short campaign (applied after the game builds its list) and a bank you can rob again ──
 (function () {
-  var order = ['cash', 'walkIntro', 'stunts', 'tail', 'warden', 'getaway', 'outbreak', 'lab', 'trRaven', 'rally', 'titanFall', 'finale'];
+  var order = ['cash', 'walkIntro', 'stunts', 'tail', 'trGarg', 'getaway', 'outbreak', 'trPine', 'rally', 'trRaven', 'titanFall', 'trAegis', 'bank', 'finale'];
   var build0 = buildCampaign;
   buildCampaign = function () {
     build0.apply(this, arguments); if (G.fullCampaign) return;   // the flag is for the automated tests

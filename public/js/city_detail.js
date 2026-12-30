@@ -40,7 +40,7 @@ function buildCityDetail(root, towers, rnd) {
     }
     var n = 1 + Math.floor(rnd() * 3);
     for (var k = 0; k < n; k++) {
-      var px = t.x + (rnd() - 0.5) * ((t.top || 28) - 6), pz = t.z + (rnd() - 0.5) * ((t.top || 28) - 6);
+      var px = (t.h === 11 ? 1e5 : t.x) + (rnd() - 0.5) * ((t.top || 28) - 6), pz = t.z + (rnd() - 0.5) * ((t.top || 28) - 6);
       if (t.h > 55 && Math.abs(px - t.x) < 10.5 && Math.abs(pz - t.z) < 10.5) continue;   // keep clear of the crown
       acs.push({ x: px, y: t.h + 1.15 + 0.7, z: pz, r: rnd() * 3 });
     }

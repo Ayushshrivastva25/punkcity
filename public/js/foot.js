@@ -44,7 +44,7 @@ function exitPlace() {
   var k = G.place; if (!k) return;
   var I = W.int[k], b = G.bank;
   if (k === 'bank') {
-    if (b.stage >= 3 && b.loot) { b.done = true; I.alarm = false; mEvent('bankDone'); toast('YOU GOT AWAY WITH THE CASH — RUN!', 2600, '#ff4433'); }
+    if (b.stage >= 3 && b.loot) { b.done = true; I.alarm = false; if (G.robbing) { (G.robbed = G.robbed || {})[G.robbing] = Date.now() + 180000; G.robbing = null; } mEvent('bankDone'); toast('YOU GOT AWAY WITH THE CASH — RUN!', 2600, '#ff4433'); }
     else if (!b.done) { I.reset(); G.bank = { stage: 0, vaultT: 0, alarmT: 0, loot: false, done: false, cd: 0 }; }
   }
   leaveInteriorState();

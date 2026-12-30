@@ -53,16 +53,8 @@ function buildTerrainChunk(ix, iz) {
 function buildTreeChunk(root, ix, iz) {
   var list = OW.treesIn(ix * CHUNK, iz * CHUNK, CHUNK); if (!list.length) return null;
   var g = new THREE.Group(), d = new THREE.Object3D(), n = list.length;
-  var trunk = new THREE.InstancedMesh(OWB.trunkGeo, OWB.trunkMat, n), top1 = new THREE.InstancedMesh(OWB.coneGeo, OWB.leafMat, n), top2 = new THREE.InstancedMesh(OWB.coneGeo, OWB.leafMat2, n);
-  list.forEach(function (t, k) {
-    var y = OW.groundY(t.x, t.z), s = t.s;
-    d.rotation.set(0, t.k * 6, 0);
-    d.position.set(t.x, y + 1.6 * s, t.z); d.scale.set(s, s, s); d.updateMatrix(); trunk.setMatrixAt(k, d.matrix);
-    d.position.set(t.x, y + 5.2 * s, t.z); d.scale.set(s * 1.1, s * 1.05, s * 1.1); d.updateMatrix(); top1.setMatrixAt(k, d.matrix);
-    d.position.set(t.x, y + 8.6 * s, t.z); d.scale.set(s * 0.75, s * 0.85, s * 0.75); d.updateMatrix(); top2.setMatrixAt(k, d.matrix);
-    W.cols.push(Core.box(t.x, t.z, 0.7 * s, 0.7 * s, 'tree'));
-  });
-  [trunk, top1, top2].forEach(function (m) { m.frustumCulled = false; g.add(m); });
+  plantShapes(g, list.map(function (t) { return { x: t.x, z: t.z, y: OW.groundY(t.x, t.z), h: t.s * 11, a: t.k * 6, style: TREE_STYLES[Math.floor(t.k * 97) % TREE_STYLES.length] }; }));
+  list.forEach(function (t) { W.cols.push(Core.box(t.x, t.z, 0.7 * t.s, 0.7 * t.s, 'tree')); });
   g.userData = { cx: (ix + 0.5) * CHUNK, cz: (iz + 0.5) * CHUNK }; root.add(g);
   return g;
 }
@@ -294,17 +286,17 @@ function buildExtraCity(root, c, rnd) {
       addCol(b.x, b.z, 13.5, 13.5, 'building'); return;
     }
     var h = c.hMin + rnd() * (c.hMax - c.hMin), v = Math.floor(rnd() * vars.length);
-    var top = tierTower(root, vars[v].list, b.x, b.z, h, Math.floor(rnd() * 4) / 4);
+    var ou = Math.floor(rnd() * 4) / 4, top = 28; if (c.id === 'iron' || c.id === 'port' || c.id === 'sunset') h = 11; else top = tierTower(root, vars[v].list, b.x, b.z, h, ou);
     addCol(b.x, b.z, 14, 14, 'building'); towers.push({ x: b.x, z: b.z, h: h, top: top });
     if (c.style === 'industrial' && rnd() > 0.55) extras.chimneys.push({ x: b.x + 8, z: b.z - 8, h: h + 22 + rnd() * 14 });
-    if (c.style === 'gothic' && rnd() > 0.4) extras.chimneys.push({ x: b.x + 9, z: b.z - 9, h: h + 8 + rnd() * 8 });
+    if (c.style === 'gothic' && rnd() > 0.4 && c.id !== 'iron') extras.chimneys.push({ x: b.x + 9, z: b.z - 9, h: h + 8 + rnd() * 8 });
     if (c.style === 'town' && rnd() > 0.5) extras.chimneys.push({ x: b.x - 9, z: b.z + 9, h: h + 4 + rnd() * 4 });
     if (LK) extras.roofs.push({ x: b.x, z: b.z, h: h, k: Math.floor(rnd() * 4), r: rnd() });
     if (c.style === 'downtown' && h > 95) extras.neon.push({ x: b.x, y: h + 1.2, z: b.z, ci: Math.floor(rnd() * 4) });
     if (c.style === 'beach') { [[-1, -1], [1, 1]].forEach(function (q) { if (rnd() > 0.5) extras.palms.push({ x: b.x + q[0] * 19.5, z: b.z + q[1] * 19.5 }); }); }
   });
   vars.forEach(function (vr) { if (vr.list.length) root.add(mergeBuildings(vr.list, vr.mat)); });
-  towers.forEach(function (t) { var cap = new THREE.Mesh(new THREE.BoxGeometry(t.top + 0.6, 0.8, t.top + 0.6), lam(LK ? LK.trim : 0x0b0b14)); cap.position.set(t.x, t.h + 0.75, t.z); root.add(cap); });
+  if (c.id !== 'iron' && c.id !== 'port' && c.id !== 'sunset') towers.forEach(function (t) { var cap = new THREE.Mesh(new THREE.BoxGeometry(t.top + 0.6, 0.8, t.top + 0.6), lam(LK ? LK.trim : 0x0b0b14)); cap.position.set(t.x, t.h + 0.75, t.z); root.add(cap); });
   var BOX = new THREE.BoxGeometry(1, 1, 1);
   function inst(geo, mat, list, put) { var m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), d = new THREE.Object3D(); list.forEach(function (it, k) { d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); put(d, it, k); d.updateMatrix(); m.setMatrixAt(k, d.matrix); }); m.frustumCulled = false; root.add(m); return m; }
   if (extras.containers.length) { var cc = [0xc0392b, 0x2471a3, 0xd68910, 0x1e8449, 0x7d3c98]; cc.forEach(function (col, ci) { var lst = extras.containers.filter(function (q) { return q.c === ci; }); if (lst.length) inst(BOX, lam(col), lst, function (d, q) { d.position.set(q.x, q.y, q.z); d.rotation.y = q.r; d.scale.set(8, 2.8, 3.2); }); }); }
@@ -313,18 +305,18 @@ function buildExtraCity(root, c, rnd) {
   if (extras.neon.length) NEON_COLORS.forEach(function (col, ci) { var lst = extras.neon.filter(function (q) { return q.ci === ci; }); if (lst.length) inst(BOX, _neonMat(col), lst, function (d, q) { d.position.set(q.x, q.y, q.z); d.scale.set(28.8, 0.9, 28.8); }); });
   if (LK && extras.roofs.length) {
     var rc = LK.roofCol, rl = extras.roofs, pyr = new THREE.CylinderGeometry(0, 1, 1, 4); pyr.rotateY(Math.PI / 4);
-    if (LK.roof === 'hip') inst(pyr, lam(rc), rl, function (d, q) { d.position.set(q.x, q.h + 3.9, q.z); d.scale.set(20, 7, 20); });                 // low hipped roof
-    if (LK.roof === 'spire') {
+    if (LK.roof === 'hip' && c.id !== 'port' && c.id !== 'sunset') inst(pyr, lam(rc), rl, function (d, q) { d.position.set(q.x, q.h + 3.9, q.z); d.scale.set(20, 7, 20); });                 // low hipped roof
+    if (LK.roof === 'spire' && c.id !== 'iron' && c.id !== 'sunset') {
       inst(pyr, lam(rc), rl, function (d, q) { d.position.set(q.x, q.h + 8.5, q.z); d.scale.set(21, 17 + q.r * 9, 21); });                          // tall witch-hat roof
       inst(new THREE.CylinderGeometry(0, 1, 1, 8), lam(rc), rl.filter(function (q) { return q.k < 2; }), function (d, q) { d.position.set(q.x + 11, q.h + 5, q.z + 11); d.scale.set(3.6, 11, 3.6); });   // corner turret
     }
-    if (LK.roof === 'tier') {
+    if (LK.roof === 'tier' && c.id !== 'sunset') {
       var tall = rl.filter(function (q) { return q.h > 70; });
       inst(BOX, lam(rc), tall, function (d, q) { d.position.set(q.x, q.h + 9, q.z); d.scale.set(19, 17, 19); });                                  // setback tier
       inst(BOX, lam(rc), tall, function (d, q) { d.position.set(q.x, q.h + 22, q.z); d.scale.set(11, 10, 11); });
       inst(new THREE.CylinderGeometry(0, 0.7, 1, 6), lam(0x9aa4b8), tall, function (d, q) { d.position.set(q.x, q.h + 40, q.z); d.scale.set(1, 26, 1); });   // spire
     }
-    if (LK.roof === 'dome') {
+    if (LK.roof === 'dome' && c.id !== 'sunset') {
       var hs = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
       inst(hs, lam(0xf2efe6), rl.filter(function (q) { return q.k < 2; }), function (d, q) { d.position.set(q.x, q.h + 0.9, q.z); d.scale.set(8, 7, 8); });          // marble dome
       inst(pyr, lam(rc), rl.filter(function (q) { return q.k >= 2; }), function (d, q) { d.position.set(q.x, q.h + 2.2, q.z); d.scale.set(30, 4, 30); });          // terracotta tile roof
@@ -363,7 +355,7 @@ function buildExtraCity(root, c, rnd) {
   OWB.cities.push({ def: c, towers: towers });
   // sponsor panels: rooftops of the tallest towers, facades on the rest
   towers.slice().sort(function (a, b) { return b.h - a.h; }).forEach(function (t, k) {
-    if (k < 5) Ads.add({ id: 'PC-' + c.id.slice(0, 3).toUpperCase() + '-R' + (k + 1), zone: c.style === 'downtown' ? 'downtown' : c.id, x: t.x, z: t.z + 8, y: t.h + 1.1, a: 0, w: 24, h: 8, kind: 'rooftop' });
+    if (k < 5 && c.id !== 'iron' && c.id !== 'port' && c.id !== 'sunset') Ads.add({ id: 'PC-' + c.id.slice(0, 3).toUpperCase() + '-R' + (k + 1), zone: c.style === 'downtown' ? 'downtown' : c.id, x: t.x, z: t.z + 8, y: t.h + 1.1, a: 0, w: 24, h: 8, kind: 'rooftop' });
     else if (k % 3 === 0) Ads.add({ id: 'PC-' + c.id.slice(0, 3).toUpperCase() + '-W' + k, zone: c.id, x: t.x, z: t.z + 14.35, y: Math.min(t.h * 0.5, 14), a: 0, w: 15, h: 5.5, kind: 'wall' });
   });
 }
@@ -415,7 +407,7 @@ function buildOutposts(root) {
     addBox(g, 12, 0.5, 10, PX, 6.2, 8, lam(0xdde8d0)); addBox(g, 12.2, 0.2, 10.2, PX, 5.9, 8, bas(0x00ffcc));
     [[-5, 4], [5, 4], [-5, 12], [5, 12]].forEach(function (p) { addBox(g, 0.5, 6, 0.5, PX + p[0], 3, p[1], lam(0x99aaaa)); });
     [-3, 3].forEach(function (x) { addBox(g, 1.1, 2.2, 0.9, PX + x, 1.1, 8, lam(0xee3311)); });
-    var lab = makeLabel(o.name, '#ffb020', 26, 8); lab.position.set(o.x, o.y + 16, o.z); root.add(lab);
+    var lab = makeLabel(o.name, '#ffb020', 26, 8); lab.position.set(o.x + Math.cos(o.a) * -22 - Math.sin(o.a) * 9, o.y + 17, o.z - Math.sin(o.a) * -22 - Math.cos(o.a) * 9); root.add(lab);
     // collider = axis-aligned bound of the rotated diner footprint (20 x 11)
     var sa = Math.sin(o.a), ca = Math.cos(o.a);
     var cx = o.x + ca * DX + sa * -9, cz = o.z - sa * DX + ca * -9;
@@ -519,7 +511,7 @@ var OWMap = {
     var fs = full ? S * 0.017 : S * 0.05;
     OW.ALL_CITIES.forEach(function (c) { if (!full) return; var p = P(c.cx, c.cz); ctx.font = 'bold ' + (S * 0.02) + 'px Orbitron, sans-serif'; ctx.fillStyle = c.css; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.name, p[0], p[1] - (c.main ? S * 0.07 : S * 0.045)); });
     OW.services().forEach(function (s) { var p = P(s.x, s.z); if (!full && (p[0] < 0 || p[0] > S || p[1] < 0 || p[1] > S)) return; ctx.font = fs + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('⛽', p[0], p[1]); });
-    if (typeof instList === 'function') instList().forEach(function (s) { var p = P(s.x, s.z); if (!full) return; ctx.font = (S * 0.013) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText(s.icon, p[0], p[1]); });
+    if (typeof instList === 'function') instList().forEach(function (s) { var p = P(s.x, s.z); if (!full && (p[0] < 0 || p[0] > S || p[1] < 0 || p[1] > S)) return; ctx.font = (full ? S * 0.016 : S * 0.055) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText(s.icon, p[0], p[1]); });
     OW.FEATURES.forEach(function (f) { if (!full) return; var m = (f.a0 + f.a1) / 2, p = f.axis === 'x' ? P(m, f.c) : P(f.c, m); ctx.font = (S * 0.016) + 'px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(f.kind === 'tunnel' ? '⛰' : '🌉', p[0], p[1]); });
     if (full) OW.JUMPS.forEach(function (j) { var p = P(j.x, j.z), done = G.jumps && G.jumps[j.id]; ctx.font = (S * 0.015) + 'px serif'; ctx.textAlign = 'center'; ctx.fillStyle = done ? '#5f5' : '#fc0'; ctx.fillText('★', p[0], p[1]); });
   }

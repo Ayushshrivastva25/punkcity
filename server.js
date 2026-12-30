@@ -178,6 +178,7 @@ setInterval(() => {
 }, 250);
 
 io.on('connection', socket => {
+  if (!process.env.ENABLE_MULTIPLAYER) return socket.disconnect(true);   // multiplayer is switched off
   on(socket, 'createRoom', ({ name }) => {
     const old = getRoomCode(socket.id); if (old) leaveRoom(socket, old);
     let code, tries = 0; do { code = genCode(); tries++; } while (rooms[code] && tries < 20);

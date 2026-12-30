@@ -57,7 +57,7 @@ sandbox.document.body = el('body'); sandbox.AudioContext = undefined; sandbox.lo
 sandbox.NOSTORY = true;
 vm.createContext(sandbox);
 const dir = path.join(__dirname, '../public/js');
-['core', 'openworld', 'audio', 'world', 'entities', 'interiors', 'game', 'hud', 'missions', 'foot', 'mp', 'city_detail', 'openworld_play', 'city_themes', 'story', 'meshes','threats2','landmarks2','look','walk','gun','institutions','style','heist_client','account', 'ads', 'openworld_build', 'fx', 'devtools', 'extras', 'props', 'gang', 'city'].forEach(f => {
+['core', 'openworld', 'audio', 'world', 'entities', 'interiors', 'game', 'hud', 'missions', 'foot', 'mp', 'city_detail', 'openworld_play', 'city_themes', 'story', 'meshes','threats2','landmarks2','look','walk','gun','institutions','style','heist_client','account', 'ads', 'openworld_build', 'fx', 'devtools', 'extras', 'props', 'gang', 'city', 'fog', 'raven', 'zones', 'titan', 'people'].forEach(f => {
   try { vm.runInContext(fs.readFileSync(path.join(dir, f + '.js'), 'utf8').replace(/\bvar (UPGRADES|G|IN|W|PLACES|MAIN|BONUS|keys|pad|look|mp|CAR_MODELS|Dev|OWB|Ads|OWMap|CT|CAMPAIGN|BEASTS|BALLOONS|SG)\b/g, 'var $1'), sandbox, { filename: f + '.js' }); }
   catch (e) { errors.push('LOAD ' + f + ': ' + e.stack.split('\n').slice(0, 3).join(' | ')); }
 });
@@ -295,8 +295,14 @@ run('styleAdd(400);', 'sty'); console.log('  style x', run('STY.mult'), 'pts', r
 console.log('  powers cd', run('JSON.stringify(PW.cd.map(Math.ceil))'), 'ram', run('PW.ramT>0'), 'ghost', run('PW.ghostT>0'), 'sight', run('PW.sightT>0'), 'shield', run('PW.shieldT>0'));
 run('var h=G.car.health; PW.shieldT=3; applyDamage(30, 10); window.__sh=(G.car.health===h);', 'shield'); console.log('  shield blocks damage:', run('window.__sh'));
 const I = run('JSON.stringify(instList().filter(function(q){return q.city==="punk"}).map(function(q){return q.kind}))'); console.log('  punk institutions:', I);
-run('G.money=900;G.bank=0;var q=instList().filter(function(q){return q.kind==="bank"})[0]; G.car.x=q.x;G.car.z=q.z;G.car.vx=G.car.vz=0;var it=instInteract(q,0); it.act();', 'bank'); console.log('  deposit -> wallet', run('G.money'), 'bank', run('G.bank'));
+run('G.money=900; var q=instList().filter(function(q){return q.kind==="bank"})[0]; G.car.x=q.x;G.car.z=q.z;G.car.vx=G.car.vz=0; instInteract(q,0).act(); if(G.place!=="bank"||G.bank.stage!==0) throw new Error("robbery did not start"); G.bank.stage=3; G.bank.loot=true; exitPlace(); if(G.place||!instInteract(q,0).text.match(/EMPTY/)) throw new Error("vault should be empty")', 'bank robbery');
 run('G.car.x=0;G.car.z=0;resetGame();', 'cleanup2');
+// the campaign that actually ships: shard missions before the bank, every mission starts cleanly
+run('G.fullCampaign=false; buildCampaign()', 'ship');
+console.log('SHIPPED', run('CAMPAIGN.map(function(m){return m.id}).join()'));
+run('var L=CAMPAIGN.map(function(m){return m.id}), S=["trGarg","trPine","trRaven","trAegis"]; if(L.length!==14||!S.every(function(s){return L.indexOf(s)>=0&&L.indexOf(s)<L.indexOf("bank")})) throw new Error("shard order "+L)', 'order');
+run('for(var i=0;i<CAMPAIGN.length;i++){G.m.cur=i; startMission(); updateMissions(0.02)}', 'shipped start');
+run('G.m.cur=8; startMission(); var sv=JSON.parse(JSON.stringify({mid:CAMPAIGN[8].id,cur:0})); applySave(sv); if(G.m.cur!==8) throw new Error("save by name "+G.m.cur)', 'save');
 
 console.log(errors.length ? '\nERRORS:\n' + errors.join('\n') : '\nNO RUNTIME ERRORS');
 process.exit(errors.length ? 1 : 0);

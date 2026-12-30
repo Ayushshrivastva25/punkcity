@@ -24,17 +24,18 @@ function instBuild(root, c) {                       // a glowing pad, a beam and
     var y = OW.groundY(q.x, q.z) || 0;
     var pad = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.12, 24), new THREE.MeshBasicMaterial({ color: q.col, transparent: true, opacity: 0.4 })); pad.position.set(q.x, y + 0.14, q.z); root.add(pad);
     var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 26, 8, 1, true), new THREE.MeshBasicMaterial({ color: q.col, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); beam.position.set(q.x, y + 13, q.z); root.add(beam);
-    var nm = q.icon + ' ' + q.name.replace(c.name + ' ', ''), k = Math.max(1, nm.length / 7), lb = makeLabel(nm, q.css, 17 * k, 5.3); lb.position.set(q.x, y + 9, q.z); root.add(lb);
+    var nm = q.icon + ' ' + q.name.replace(c.name + ' ', ''), k = Math.max(1, nm.length / 7), lb = makeLabel(nm, q.css, 8 * k, 2.5);
   });
 }
 function instNear(car) { var L = instList(); for (var i = 0; i < L.length; i++) if (Math.hypot(car.x - L[i].x, car.z - L[i].z) < L[i].r) return L[i]; return null; }
 function instInteract(q, kmh) {
   if (kmh > 25) return { text: 'SLOW DOWN: ' + q.name, act: null };
   var car = G.car, bal = G.bank || 0;
-  if (q.kind === 'bank') {
-    if (G.money >= 200) return { text: q.name + ': DEPOSIT $' + Math.floor(G.money - 100) + '  (BALANCE $' + bal + ')', act: function () { var d = Math.floor(G.money - 100); G.money -= d; G.bank = bal + d; playCoin(); triggerDrama('DEPOSITED', 'BALANCE $' + G.bank, 'SAFE FROM FINES. +2% EVERY MINUTE', '#ffcc00'); } };
-    if (bal > 0) return { text: q.name + ': WITHDRAW $' + Math.min(bal, 1000) + '  (BALANCE $' + bal + ')', act: function () { var w = Math.min(G.bank, 1000); G.bank -= w; G.money += w; playCoin(); toast('WITHDREW $' + w, 1400, '#ffcc00'); } };
-    return { text: q.name + ': NOTHING TO DEPOSIT YET', act: null };
+  if (q.kind === 'bank') {   // banks are for robbing
+    G.robbed = G.robbed || {};
+    var left = (G.robbed[q.id] || 0) - Date.now();
+    if (left > 0) return { text: q.name + ': VAULT IS EMPTY. BACK IN ' + Math.ceil(left / 60000) + ' MIN', act: null };
+    return { text: q.name + ': ROB THE BANK', act: function () { W.int.bank.reset(); G.bank = { stage: 0, vaultT: 0, alarmT: 0, loot: false, done: false, cd: 0 }; G.robbing = q.id; enterPlace('bank'); } };
   }
   if (q.kind === 'garage') {
     var hp = Math.ceil(100 - car.health), cost = hp * 2 + Math.ceil((100 - (car.nitro === undefined ? 100 : car.nitro)) * 0.3);
@@ -51,7 +52,6 @@ function instInteract(q, kmh) {
 var _bankT = 0;
 function updateInstitutions(dt) {                    // bank interest, armour timer
   if ((G.armorT || 0) > 0) G.armorT -= dt;
-  _bankT += dt; if (_bankT >= 60) { _bankT = 0; if (G.bank > 0) { var i = Math.min(300, Math.round(G.bank * 0.02)); G.bank += i; if (i > 0) toast('BANK INTEREST +$' + i, 1600, '#ffcc00'); } }
 }
 
 // ═══════════ CITY PEDESTRIANS (outer cities) — same rules as Punk City: slow roll nudges, a hit kills (+$40, +heat) ═══════════

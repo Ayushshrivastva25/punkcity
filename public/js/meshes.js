@@ -131,7 +131,7 @@ function buildRoofClutter(root, towers, c, rnd) {
     mkInst(root, new THREE.SphereGeometry(0.45, 5, 5), bas(0xff2a2a), an, function (d, q) { d.position.set(q.x, q.y + q.h + 0.4, q.z); });
   }
   var cc = (c && c.id === 'sunset') ? 0xf2ede0 : (c && c.id === 'iron') ? 0x58506e : (c && c.id === 'port') ? 0xd8d0c4 : 0x7e8794;
-  mkInst(root, new THREE.BoxGeometry(31.2, 0.9, 31.2), lam(cc), cor, function (d, q) { d.position.set(q.x, q.y - 0.1, q.z); });
+  mkInst(root, new THREE.BoxGeometry(31.2, 0.9, 31.2), lam(cc), cor.filter(function (q) { return !(Math.abs(q.x) < 300 && Math.abs(q.z + 1750) < 300) && !(Math.abs(q.x) < 300 && Math.abs(q.z - 1750) < 300) && !OW.ALL_CITIES.some(function (k) { return k.id === 'sunset' && Math.abs(q.x - k.cx) < 300 && Math.abs(q.z - k.cz) < 300; }); }), function (d, q) { d.position.set(q.x, q.y - 0.1, q.z); });
 }
 
 // ── Hollow Hound: rounder body, long jaw with teeth, eight-petal maw, spines ──

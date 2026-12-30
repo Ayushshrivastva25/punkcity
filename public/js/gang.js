@@ -45,7 +45,7 @@ var GANG_RULES = {
   function step(dt) {
     if (!btn) { btn = document.createElement('button'); btn.textContent = 'PAY GANG $' + R.price + ' (Y)'; btn.style.cssText = 'position:fixed;left:50%;bottom:28%;transform:translateX(-50%);padding:10px 16px;z-index:9;display:none'; btn.onclick = pay; document.body.appendChild(btn); }
     btn.style.display = state === 'demand' ? 'block' : 'none';
-    var m = curMission(), me = G.walk || G.car, busy = (m && quiet.indexOf(m.id) >= 0) || G.stars > 0 || G.place;
+    var m = curMission(), me = G.walk || G.car, busy = (m && quiet.indexOf(m.id) >= 0) || G.stars > 0 || G.place || (window.inSafeZone && inSafeZone(me.x, me.z));
     if (state === 'idle') { if (!busy) wait -= dt; if (wait <= 0) start(); return; }
     if (busy && state !== 'leaving') { wait = 60; remove(); return; }
     var alive = cars.filter(function (f) { return !f.dead; });
@@ -73,7 +73,7 @@ var GANG_RULES = {
 
   // ══ services: their own plot and building inside a block, in every city ══
   var SPOT = { bank: [112, 112], garage: [-112, -112], pump: [112, -112], armory: [-112, 112], shop: [172, 112], safe: [-172, -112] };
-  var PUNK = { armory: [-112, 112], shop: [-120, -105], safe: [112, -112] };
+  var PUNK = { armory: [-112, 112], shop: [-120, -118], safe: [112, -112] };
   var list2 = instList, placed = false, built = false, lots = [];
   instList = function () {
     var L = list2();
@@ -94,16 +94,30 @@ var GANG_RULES = {
     });
     W.root.children.forEach(function (o) { if (o.isMesh || o.isGroup) { var s = new THREE.Box3().setFromObject(o).getSize(p); if (s.x < 40 && s.z < 40 && inLot(o.position.x, o.position.z, 0)) o.visible = false; } });
     lots.forEach(function (q) {
-      if (q.city === 'punk' && q.kind === 'shop') return;   // the snack shop block is the shop
       var g = new THREE.Group(); g.position.set(q.x, 0, q.z); W.root.add(g);
       addBox(g, 28, 0.1, 28, 0, 0.06, 0, lam(0x3a3a42));
-      addBox(g, 20, 8, 7, 0, 4, 11, lam(0x55586a)); addBox(g, 21, 0.6, 8, 0, 8.3, 11, lam(q.col));
-      addBox(g, 4, 4, 0.2, 0, 2, 7.4, bas(0x101018)); addBox(g, 16, 1.4, 0.2, 0, 6, 7.4, bas(q.col));
-      W.cols.push(Core.box(q.x, q.z + 11, 10, 3.5, 'building'));
+      storefront(g, q);
+      var sign = makeLabel(q.icon + ' ' + (q.kind === 'pump' ? 'PETROL' : q.kind === 'safe' ? 'SAFEHOUSE' : q.kind.toUpperCase()), q.css, 12, 3.8); sign.position.set(q.x, 14, q.z); W.root.add(sign);
+      var wall = Core.box(q.x, q.z + 11, 10, 3.5, 'building'); W.cols.push(wall);
       // your models replace the plain building (one petrol station, not two)
       var model = q.kind === 'garage' ? ['garage', 16] : q.kind === 'pump' ? ['petrol-pump', 40] : q.kind === 'shop' && window.PRIVATE_TEST_MODELS ? ['snackshop', 18] : null;
-      if (model && window.loadProp) { var plain = g.children.slice(1); loadProp(model[0], model[1], false, function (o) { plain.forEach(function (c) { c.visible = false; }); var back = q.kind === 'pump' ? 4 : 9; o.position.set(0, 0.1, back); g.add(o); if (q.kind === 'garage') garageRoof(g, o, 0, back); }); }
+      if (model && window.loadProp) { var plain = g.children.slice(1); loadProp(model[0], model[1], false, function (o) { plain.forEach(function (c) { c.visible = false; }); var w = W.cols.indexOf(wall); if (w >= 0) W.cols.splice(w, 1); var back = q.kind === 'pump' ? 4 : q.kind === 'garage' ? -9 : 9; o.position.set(0, 0.1, back); g.add(o); if (q.kind === 'garage') garageRoof(g, o, 0, back); }); }
     });
   }
   var w4 = updateWalk; updateWalk = function (dt) { if (!built) buildLots(); w4(dt); };
 })();
+
+// a real shop front on both street sides: glass, door, striped awning and roof details
+function storefront(g, q) {
+  var wall = lam({ bank: 0xb8a98a, armory: 0x5b6650, shop: 0x9c4f6e, safe: 0x6a5f86 }[q.kind] || 0x6d7288), dark = lam(0x20222a), glass = bas(0xffdf8a), trim = bas(q.col), white = lam(0xf0ece2);
+  addBox(g, 20, 9, 7, 0, 4.5, 11, wall);
+  addBox(g, 21, 0.7, 8, 0, 9.35, 11, dark); addBox(g, 6, 1.6, 4, -5, 10.5, 11, dark); addBox(g, 3, 1, 3, 5, 10.2, 11, white);
+  [7.4, 14.6].forEach(function (z) {
+    var out = z < 11 ? -1 : 1;
+    addBox(g, 3, 4.6, 0.25, 0, 2.3, z, dark); addBox(g, 2.4, 4, 0.3, 0, 2.1, z, glass); addBox(g, 0.2, 4, 0.36, 0, 2.1, z, dark);
+    [-6, 6].forEach(function (x) { addBox(g, 6.6, 3.8, 0.2, x, 2.5, z, dark); addBox(g, 6, 3.2, 0.26, x, 2.5, z, glass); addBox(g, 0.2, 3.2, 0.32, x, 2.5, z, dark); });
+    for (var i = 0; i < 10; i++) addBox(g, 2, 0.35, 2, -9 + i * 2, 5.1, z + out * 0.9, i % 2 ? white : trim);
+    addBox(g, 14, 2, 0.3, 0, 7.2, z, dark); addBox(g, 12.6, 0.35, 0.34, 0, 6.6, z, trim); addBox(g, 12.6, 0.35, 0.34, 0, 7.8, z, trim);
+    [-9.4, 9.4].forEach(function (x) { addBox(g, 1.6, 1.2, 1.6, x, 0.6, z + out * 1.4, dark); addBox(g, 1.3, 1.6, 1.3, x, 1.9, z + out * 1.4, lam(0x3a8246)); });
+  });
+}

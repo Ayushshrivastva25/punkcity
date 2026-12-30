@@ -310,6 +310,7 @@ body.foot #shards{display:none}
 .dlg-ch{font-size:clamp(16px,2.6vmin,22px)}
 #dlg-hint{font-size:clamp(12px,1.8vmin,16px)}
 </style>
+<style>#btn-mp-open{display:none !important}</style>
 </head>
 <body>
 <div id="rotate-msg"><div style="font-size:44px">↻</div><div>ROTATE YOUR PHONE</div><div style="font-size:10px;color:rgba(255,255,255,.4)">PUNK CITY PLAYS IN LANDSCAPE</div></div>
@@ -334,7 +335,7 @@ body.foot #shards{display:none}
   <div class="row" id="title-btns" style="display:none">
     <button class="btn btn-cyan" id="btn-continue">CONTINUE</button>
     <button class="btn btn-gold" id="btn-solo-play">NEW GAME</button>
-    <button class="mp-btn" id="btn-mp-open">MULTIPLAYER</button>
+    <button class="mp-btn" id="btn-mp-open" hidden disabled>MULTIPLAYER</button>
     <button class="mp-btn" id="btn-menu">☰ CITY GUIDE</button>
     <button class="mp-btn red" id="btn-logout">LOG OUT</button>
   </div>
@@ -491,41 +492,46 @@ body.foot #shards{display:none}
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/core.js"></script>
-<script src="js/openworld.js"></script>
+<script src="js/openworld.js?v=36"></script>
 <script src="js/audio.js"></script>
-<script src="js/world.js?v=17"></script>
+<script src="js/world.js?v=31"></script>
 <script src="js/entities.js"></script>
 <script src="js/interiors.js"></script>
 <script src="js/game.js?v=20"></script>
 <script src="js/hud.js"></script>
 <script src="js/missions.js"></script>
-<script src="js/foot.js"></script>
+<script src="js/foot.js?v=26"></script>
 <script src="js/mp.js"></script>
-<script src="js/city_detail.js?v=17"></script>
+<script src="js/city_detail.js?v=37"></script>
 <script src="js/openworld_play.js?v=20"></script>
 <script src="js/city_themes.js"></script>
 <script src="js/story.js"></script>
-<script src="js/meshes.js"></script>
+<script src="js/meshes.js?v=33"></script>
 <script src="js/threats2.js"></script>
-<script src="js/landmarks2.js?v=21"></script>
+<script src="js/landmarks2.js?v=37"></script>
 <script src="js/look.js"></script>
 <script src="js/walk.js"></script>
 <script src="js/gun.js"></script>
-<script src="js/institutions.js"></script>
+<script src="js/institutions.js?v=28"></script>
 <script src="js/style.js"></script>
 <script src="js/heist_client.js"></script>
-<script src="js/account.js"></script>
+<script src="js/account.js?v=26"></script>
 <script src="js/ads.js"></script>
-<script src="js/openworld_build.js?v=21"></script>
+<script src="js/openworld_build.js?v=36"></script>
 <script src="js/fx.js"></script>
 <script src="js/devtools.js"></script>
 <script src="js/menu.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/fflate@0.6.9/umd/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
-<script src="js/extras.js?v=13"></script>
+<script src="js/extras.js?v=26"></script>
 <script src="js/props.js?v=16"></script>
-<script src="js/gang.js?v=20"></script>
-<script src="js/city.js?v=20"></script>
+<script src="js/gang.js?v=36"></script>
+<script src="js/city.js?v=36"></script>
+<script src="js/fog.js?v=36"></script>
+<script src="js/raven.js?v=36"></script>
+<script src="js/zones.js?v=36"></script>
+<script src="js/titan.js?v=36"></script>
+<script src="js/people.js?v=31"></script>
 </body>
 </html>

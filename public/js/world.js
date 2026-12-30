@@ -334,7 +334,7 @@ function buildPlaceMarker(root, p) {
   fill.rotation.x = -Math.PI / 2; fill.position.set(p.svc.x, 0.44, p.svc.z); root.add(fill);
   W.animated.push({ kind: 'ring', mat: ring.material });
   // name label above the building
-  var lab = makeLabel(p.name, p.css, 44, 13.75, p.info);
+  var lab = makeLabel(p.name, p.css, 17, 5.3, p.info);
   lab.position.set(p.cx, (p.top || 20) + 9, p.cz); root.add(lab);
   // tall coloured pillar so the place can be spotted from far away
   var pil = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 70, 8, 1, true), new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -455,4 +455,27 @@ function tierTower(root, list, x, z, h, ou) {
   addBox(root, 28.9, 0.5, 28.9, x, 3.5, z, lam(0x20222a));
   [-9, 0, 9].forEach(function (o) { [-14.2, 14.2].forEach(function (e) { addBox(root, 0.5, 2.6, 0.5, x + o + 4.5, 1.9, z + e, lam(0x20222a)); addBox(root, 0.5, 2.6, 0.5, x + e, 1.9, z + o + 4.5, lam(0x20222a)); }); });
   return T[T.length - 1][0];
+}
+
+// ── tree shapes, each built from a few low-poly parts drawn once for all copies ──
+var TREE_STYLES = ['cone', 'round', 'autumn', 'cypress'], _treeGeo = {};
+var TREE_PARTS = {   // shape, colour, height of its centre, width, height (all as fractions of the tree)
+  cone: [['trunk', 0x5a3d28, 0.17, 0.1, 0.35], ['cone', 0x23552f, 0.44, 0.6, 0.42], ['cone', 0x2d6b39, 0.64, 0.48, 0.36], ['cone', 0x3a8246, 0.84, 0.32, 0.3]],
+  round: [['trunk', 0x6a4a30, 0.22, 0.11, 0.45], ['ball', 0x3f8a3c, 0.62, 0.62, 0.55], ['ball', 0x56a544, 0.8, 0.42, 0.36]],
+  autumn: [['trunk', 0x4a3226, 0.24, 0.09, 0.5], ['ball', 0xc0562a, 0.66, 0.52, 0.48], ['ball', 0xe09a30, 0.86, 0.3, 0.28]],
+  cypress: [['trunk', 0x4a3a2a, 0.08, 0.08, 0.16], ['ball', 0x2f5a48, 0.55, 0.26, 0.9]]
+};
+function plantShapes(root, spots) {
+  var by = {};
+  spots.forEach(function (t) { (by[t.style] = by[t.style] || []).push(t); });
+  try {
+    if (!_treeGeo.trunk) _treeGeo = { trunk: new THREE.CylinderGeometry(0.35, 0.5, 1, 6), cone: new THREE.ConeGeometry(0.5, 1, 7), ball: new THREE.IcosahedronGeometry(0.5, 0) };
+    Object.keys(by).forEach(function (style) {
+      (TREE_PARTS[style] || TREE_PARTS.cone).forEach(function (p) {
+        var inst = new THREE.InstancedMesh(_treeGeo[p[0]], lam(p[1]), by[style].length), m = new THREE.Matrix4();
+        by[style].forEach(function (t, i) { m.compose(new THREE.Vector3(t.x, (t.y || 0) + p[2] * t.h, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.a || 0), new THREE.Vector3(p[3] * t.h, p[4] * t.h, p[3] * t.h)); inst.setMatrixAt(i, m); });
+        inst.frustumCulled = false; root.add(inst);
+      });
+    });
+  } catch (e) { console.warn('trees', e.message); }
 }
